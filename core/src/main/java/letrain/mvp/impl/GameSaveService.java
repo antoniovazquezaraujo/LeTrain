@@ -9,6 +9,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Optional;
 import letrain.vehicle.rail.impl.Train;
 import org.slf4j.Logger;
@@ -49,23 +52,32 @@ public class GameSaveService {
             configureObjectMapper(mapper);
             mapper.disable(SerializationFeature.INDENT_OUTPUT);
             JsonNode tree = encodeModel(model, mapper);
-            mapper.writeValue(file, tree);
+            writeAtomically(file.toPath(), mapper, tree);
             log.info("Game saved successfully to {} (JSON)", file.getAbsolutePath());
             return true;
         } catch (Exception e) {
             log.error("Error saving game to {}", file.getAbsolutePath(), e);
-            // Diagnostic logging to file for the AI agent to read
-            try (java.io.PrintWriter pw =
-                    new java.io.PrintWriter(new java.io.FileWriter("save_error.log"))) {
-                e.printStackTrace(pw);
-                if (e.getCause() != null) {
-                    pw.println("--- CAUSE ---");
-                    e.getCause().printStackTrace(pw);
-                }
-            } catch (IOException ioe) {
-                log.error("Failed to write diagnostic error log", ioe);
-            }
             return false;
+        }
+    }
+
+    /** Never fall back to a non-atomic overwrite of the player's last good save. */
+    static void writeAtomically(Path target, ObjectMapper mapper, JsonNode tree)
+            throws IOException {
+        Path destination =
+                Files.isSymbolicLink(target) ? target.toRealPath() : target.toAbsolutePath();
+        Path pending = Files.createTempFile(destination.getParent(), ".letrain-", ".tmp");
+        try {
+            mapper.writeValue(pending.toFile(), tree);
+            Files.move(pending, destination, StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException | RuntimeException failure) {
+            try {
+                Files.deleteIfExists(pending);
+            } catch (IOException cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
         }
     }
 
