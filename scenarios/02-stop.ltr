@@ -1,0 +1,15 @@
+# LeTrain scenario v1
+# Drive (d)  |  Watch A stop at sensor 1. Try moving the sensor from 8,0 to 4,0.
+seed 123
+configuration {
+  terrain.waterPercent=0
+  terrain.mountainPercent=0
+}
+on build {
+  go -12,0; face e; write 25;
+  go 8,0; face e; new sn;
+  go -8,0; face e; new loco A red;
+}
+program {
+  train 1 stop at sensor 1 speed 2;
+}

@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 import java.util.Map;
 import letrain.audio.AudioController;
 import letrain.map.Point;
+import letrain.mvp.StarterScenario;
 import letrain.mvp.impl.Model;
 import letrain.mvp.input.InputEvent;
 import letrain.mvp.input.KeyType;
@@ -230,5 +231,43 @@ class TerminalPresenterNewGameTest {
         // Random/blank draw a fresh seed in the same catalogue range.
         int blank = TerminalPresenter.resolveSeed("  ");
         assertTrue(blank >= 1 && blank <= letrain.settings.NewGameForm.MAX_SEED);
+    }
+
+    @Test
+    @DisplayName("Starter scenarios open in Drive with the first engine selected and a hint")
+    void bootMenu_startsDriving() {
+        StarterScenario scenario = StarterScenario.DRIVE;
+        presenter.beginStartup();
+
+        presenter.onStarterScenario(scenario);
+
+        assertTrue(presenter.hasActiveGame());
+        assertFalse(presenter.getModel().isPauseEditing());
+        assertEquals(Model.GameMode.DRIVE, presenter.getModel().getMode());
+        assertSame(presenter.getModel().getLocomotives().get(0),
+                presenter.getModel().getSelectedLocomotive());
+        presenter.drawStarterHint();
+        verify(view).drawMapStatus(scenario.hint());
+    }
+
+    @Test
+    @DisplayName("Cancelling keeps the current game")
+    void starter_cancelKeepsActiveGame() {
+        presenter.onStarterScenario(StarterScenario.DRIVE);
+
+        verify(view).confirm("Scenarios", StarterScenario.DRIVE.confirmationMessage());
+        assertSame(model, presenter.getModel());
+    }
+
+    @Test
+    @DisplayName("Confirming replaces the game with the chosen exercise")
+    void starter_confirmStartsShuttle() {
+        when(view.confirm("Scenarios", StarterScenario.SHUTTLE.confirmationMessage()))
+                .thenReturn(true);
+
+        presenter.onStarterScenario(StarterScenario.SHUTTLE);
+
+        assertEquals(Model.GameMode.DRIVE, presenter.getModel().getMode());
+        assertEquals(2, presenter.getModel().getSensors().size());
     }
 }

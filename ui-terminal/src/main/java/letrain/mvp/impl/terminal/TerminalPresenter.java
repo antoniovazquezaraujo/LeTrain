@@ -33,6 +33,7 @@ import java.util.Map;
 import letrain.map.Dir;
 import letrain.map.Point;
 import letrain.mvp.Model;
+import letrain.mvp.StarterScenario;
 import letrain.mvp.impl.GameSaveService;
 import letrain.mvp.impl.RailTrackMaker;
 import letrain.mvp.impl.SimulationController;
@@ -113,6 +114,7 @@ public class TerminalPresenter implements letrain.mvp.Presenter, CoreTrainEventL
      * launches keep the default, so they land straight in the world.
      */
     private boolean gameStarted = true;
+    private String starterHint;
 
     /**
      * Soundscape glue (styles, zones, weather), owned by the launcher; {@code null} in tests and
@@ -624,6 +626,7 @@ public class TerminalPresenter implements letrain.mvp.Presenter, CoreTrainEventL
                 drawPlannedWorksOverlay();
                 drawRoutePreviewOverlay();
                 drawConstructionOverlay();
+                drawStarterHint();
                 view.paint();
                 if (model.getEffectiveMode() == DRIVE) {
                     Locomotive selectedLocomotive = model.getSelectedLocomotive();
@@ -1993,8 +1996,15 @@ public class TerminalPresenter implements letrain.mvp.Presenter, CoreTrainEventL
         return routePreviewSession;
     }
 
+    void drawStarterHint() {
+        if (starterHint != null) {
+            view.drawMapStatus(starterHint);
+        }
+    }
+
     @Override
     public void onChar(InputEvent keyEvent) {
+        starterHint = null;
         if (coverActive) {
             // Any key continues from the cover; the key is consumed, never acted on.
             dismissCover();
@@ -3675,7 +3685,24 @@ public class TerminalPresenter implements letrain.mvp.Presenter, CoreTrainEventL
         playScenarioText(text, null);
     }
 
+    @Override
+    public void onStarterScenario(StarterScenario scenario) {
+        if (gameStarted && !view.confirm("Scenarios", scenario.confirmationMessage())) {
+            return;
+        }
+        try {
+            playScenarioText(scenario.text(), null, scenario);
+        } catch (IOException e) {
+            log.error("Cannot read starter scenario {}", scenario, e);
+            view.showMessage("Scenario Error", "Could not read " + scenario.label());
+        }
+    }
+
     private void playScenarioText(String text, File file) {
+        playScenarioText(text, file, null);
+    }
+
+    private void playScenarioText(String text, File file, StarterScenario starter) {
         try {
             letrain.command.ScenarioFile.Scenario scenario =
                     letrain.command.ScenarioFile.parse(text);
@@ -3686,7 +3713,9 @@ public class TerminalPresenter implements letrain.mvp.Presenter, CoreTrainEventL
             letrain.mvp.impl.Model fresh = new letrain.mvp.impl.Model(scenario.seed());
             fresh.applyScenarioConfiguration(scenario.configuration());
             applyModel(fresh);
-            gameStarted = true;
+            if (starter == null) {
+                gameStarted = true;
+            }
             // Constructor libre: building the scenario costs nothing (ADR-020).
             model.getEconomyManager().setFreeConstruction(true);
             // Replay silently: re-running a coupling must not play the "link" sound of the user
@@ -3730,6 +3759,15 @@ public class TerminalPresenter implements letrain.mvp.Presenter, CoreTrainEventL
                 commandJournal.record(cmd);
             }
             commandJournal.bake();
+            if (starter != null) {
+                model.setPauseEditing(false);
+                commandJournal.stopRecording();
+                model.setMode(DRIVE);
+                selectLocomotive(1);
+                starterHint = starter.hint();
+                gameStarted = true;
+                return;
+            }
             // Scenario = free construction mode: enter the Record/edit mode (frozen, instant,
             // undo).
             model.setPauseEditing(true);

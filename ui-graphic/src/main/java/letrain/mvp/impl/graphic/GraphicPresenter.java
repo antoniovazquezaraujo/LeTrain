@@ -17,11 +17,13 @@ import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder;
 import com.badlogic.gdx.scenes.scene2d.Stage;
 import letrain.mvp.input.InputEvent;
 import java.io.File;
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import letrain.map.Point;
 import letrain.mvp.Model.GameModeMenuOption;
+import letrain.mvp.StarterScenario;
 import letrain.palette.VisualPalette;
 import letrain.mvp.impl.GameSaveService;
 import letrain.mvp.impl.RailTrackMaker;
@@ -1150,7 +1152,39 @@ public class GraphicPresenter extends ApplicationAdapter
         playScenarioText(text, null);
     }
 
-    private void playScenarioText(String text, File file) {
+    @Override
+    public void onStarterScenario(StarterScenario scenario) {
+        if (gameStarted) {
+            if (hud != null) {
+                hud.showConfirmDialog("Scenarios", scenario.confirmationMessage(), "Start",
+                        () -> startScenario(scenario));
+            }
+            return;
+        }
+        startScenario(scenario);
+    }
+
+    private void startScenario(StarterScenario scenario) {
+        try {
+            if (!playScenarioText(scenario.text(), null)) {
+                showFileMenu();
+                return;
+            }
+        } catch (IOException e) {
+            showMessage("Scenario Error", e.getMessage());
+            showFileMenu();
+            return;
+        }
+        gameStarted = true;
+        endCover();
+        model.setPauseEditing(false);
+        onPauseEditingChanged(false);
+        model.setMode(letrain.mvp.Model.GameMode.DRIVE);
+        model.selectLocomotive(1);
+        hud.showStarterHelp(scenario);
+    }
+
+    boolean playScenarioText(String text, File file) {
         try {
             letrain.command.ScenarioFile.Scenario scenario =
                     letrain.command.ScenarioFile.parse(text);
@@ -1187,7 +1221,7 @@ public class GraphicPresenter extends ApplicationAdapter
                 }
             });
             if (failed[0]) {
-                return;
+                return false;
             }
             // Materialize the terrain under the whole rebuilt network; otherwise tracks outside the
             // cursor/render radius appear floating over void until the cursor passes over them.
@@ -1210,9 +1244,11 @@ public class GraphicPresenter extends ApplicationAdapter
             commandJournal.startRecording();
             getUndoRedoHistory().begin(model);
             log.info("Scenario played from {}", file != null ? file.getAbsolutePath() : "(editor)");
+            return true;
         } catch (Exception e) {
             log.error("Error playing scenario", e);
             showMessage("Scenario Error", "Could not play scenario: " + e.getMessage());
+            return false;
         }
     }
 

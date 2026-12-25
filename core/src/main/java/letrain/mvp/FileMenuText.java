@@ -8,19 +8,13 @@ import letrain.utils.ValidationUtils;
  * 2D terminal and the 3D HUD build their menu from {@link #items(MenuState)} so the structure, the
  * words and the states cannot drift apart.
  *
- * <p>
- * Issue #746 (arc #742): {@code New} is enabled in the 2D client now that the New Game dialog
- * exists. At the boot menu (cover dismissed, no game yet) {@code Save} and {@code Settings} are
- * disabled with their reason (D8: one contextual menu, no auto-start; S3b: settings need a running
- * game). Since S4 (#777) the 3D client reaches the same boot flow: {@code New} is enabled and opens
- * the 3D New Game dialog, and since S4b (#778) {@code Settings} is enabled in-game with the shared
- * 3D Settings dialog. {@code Load} works and {@code Quit} replaces the old direct {@code Esc} exit.
+ * Scenarios are always available. Learn to play is a boot shortcut and Save requires a game.
  */
 public final class FileMenuText {
 
     /** What a row does when the player picks it. */
     public enum Command {
-        NEW, LOAD, SAVE, SETTINGS, QUIT
+        LEARN, NEW, LOAD, SCENARIOS, SAVE, SETTINGS, QUIT
     }
 
     /**
@@ -35,8 +29,8 @@ public final class FileMenuText {
     }
 
     /**
-     * Reason shown on {@code Save}/{@code Settings} at the boot menu: there is no running game to
-     * save or configure yet (D8, S3b).
+     * Reason shown on {@code Settings} at the boot menu: there is no running game to configure yet
+     * (D8, S3b).
      */
     public static final String SAVE_NO_GAME_REASON = "no game in progress";
 
@@ -55,8 +49,7 @@ public final class FileMenuText {
 
         /**
          * 2D terminal state. {@code hasGame} is false at the boot menu (cover dismissed, no game
-         * started yet): {@code Save} and {@code Settings} are then disabled with
-         * {@link #SAVE_NO_GAME_REASON}.
+         * started yet): {@code Settings} is then disabled with {@link #SAVE_NO_GAME_REASON}.
          */
         public static MenuState terminal(boolean hasGame) {
             return new MenuState(hasGame, true, "", hasGame, SAVE_NO_GAME_REASON);
@@ -66,8 +59,7 @@ public final class FileMenuText {
          * 3D client state since S4 (#777)/S4b (#778): {@code New} is enabled and opens the 3D New
          * Game dialog, {@code Settings} is enabled with a running game and opens the 3D Settings
          * dialog. {@code hasGame} is false at the boot menu (cover dismissed, no game started yet),
-         * so {@code Save} and {@code Settings} are disabled with {@link #SAVE_NO_GAME_REASON},
-         * exactly like 2D.
+         * so {@code Settings} is disabled with {@link #SAVE_NO_GAME_REASON}, exactly like 2D.
          */
         public static MenuState graphic(boolean hasGame) {
             return new MenuState(hasGame, true, "", hasGame, SAVE_NO_GAME_REASON);
@@ -86,23 +78,29 @@ public final class FileMenuText {
      */
     public static List<Item> items(MenuState state) {
         ValidationUtils.requireNonNull(state, "state must not be null");
-        return List.of(
-                new Item(Command.NEW, NEW_LABEL, state.newGameEnabled(), state.newGameLockReason()),
-                new Item(Command.LOAD, LOAD_LABEL, true, ""),
-                new Item(Command.SAVE, SAVE_LABEL, state.hasGame(), SAVE_NO_GAME_REASON),
-                new Item(Command.SETTINGS, SETTINGS_LABEL, state.settingsEnabled(),
-                        state.settingsLockReason()),
-                new Item(Command.QUIT, QUIT_LABEL, true, ""));
+        Item newGame =
+                new Item(Command.NEW, NEW_LABEL, state.newGameEnabled(), state.newGameLockReason());
+        Item load = new Item(Command.LOAD, LOAD_LABEL, true, "");
+        Item settings = new Item(Command.SETTINGS, SETTINGS_LABEL, state.settingsEnabled(),
+                state.settingsLockReason());
+        Item quit = new Item(Command.QUIT, QUIT_LABEL, true, "");
+        Item scenarios = new Item(Command.SCENARIOS, "Scenarios", true, "");
+        if (!state.hasGame()) {
+            return List.of(new Item(Command.LEARN, "Learn to play", true, ""), newGame, load,
+                    scenarios, settings, quit);
+        }
+        return List.of(newGame, load, new Item(Command.SAVE, SAVE_LABEL, true, ""), scenarios,
+                settings, quit);
     }
 
-    /**
-     * Alt access key of a row (#803): {@code N/L/S/E/Q}. Settings takes {@code E}
-     * (s<em>e</em>ttings) because {@code S} already belongs to Save; the clients tint the matching
-     * letter like the rest of their dialogs.
-     */
+    /** Alt access keys are unique across both menus. */
     public static char mnemonic(Command command) {
         ValidationUtils.requireNonNull(command, "command must not be null");
         switch (command) {
+            case LEARN:
+                return 'P';
+            case SCENARIOS:
+                return 'C';
             case NEW:
                 return 'N';
             case LOAD:

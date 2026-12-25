@@ -12,9 +12,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
 import java.util.Map;
+import letrain.mvp.StarterScenario;
 import letrain.mvp.impl.Model;
 import letrain.settings.NewGameForm;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,6 +51,51 @@ class GraphicPresenterBootTest {
         Field field = GraphicPresenter.class.getDeclaredField(name);
         field.setAccessible(true);
         field.set(presenter, value);
+    }
+
+    @Test
+    @DisplayName("a built-in scenario starts live in Drive mode and shows its hint")
+    void starterScenario_atBoot_drivesLocomotiveOne() throws Exception {
+        StarterScenario scenario = StarterScenario.DRIVE;
+        Model loaded = mock(Model.class);
+        setField("model", loaded);
+        doCallRealMethod().when(presenter).onStarterScenario(scenario);
+        when(presenter.playScenarioText(scenario.text(), null)).thenReturn(true);
+
+        presenter.onStarterScenario(scenario);
+
+        assertTrue(presenter.hasActiveGame());
+        verify(loaded).setPauseEditing(false);
+        verify(presenter).onPauseEditingChanged(false);
+        verify(loaded).setMode(letrain.mvp.Model.GameMode.DRIVE);
+        verify(loaded).selectLocomotive(1);
+        verify(hud).showStarterHelp(scenario);
+    }
+
+    @Test
+    @DisplayName("a failed built-in scenario returns to the boot menu")
+    void starterScenario_failedReplay_returnsToFileMenu() {
+        doCallRealMethod().when(presenter).onStarterScenario(StarterScenario.STOP);
+
+        presenter.onStarterScenario(StarterScenario.STOP);
+
+        assertFalse(presenter.hasActiveGame());
+        verify(presenter).showFileMenu();
+    }
+
+    @Test
+    @DisplayName("only confirming replaces the running game")
+    void starterScenario_inGame_waitsForConfirmation() throws Exception {
+        setField("gameStarted", true);
+        doCallRealMethod().when(presenter).onStarterScenario(StarterScenario.SHUTTLE);
+
+        presenter.onStarterScenario(StarterScenario.SHUTTLE);
+
+        ArgumentCaptor<Runnable> confirm = ArgumentCaptor.forClass(Runnable.class);
+        verify(hud).showConfirmDialog(any(), any(), any(), confirm.capture());
+        verify(presenter, never()).playScenarioText(any(), any());
+        confirm.getValue().run();
+        verify(presenter).playScenarioText(StarterScenario.SHUTTLE.text(), null);
     }
 
     @Test

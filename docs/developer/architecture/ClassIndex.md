@@ -129,6 +129,7 @@
 - [[letrain.mvp.NewGameText|NewGameText]] (core)
 - [[letrain.mvp.Presenter|Presenter]] (core)
 - [[letrain.mvp.SettingsText|SettingsText]] (core)
+- [[letrain.mvp.StarterScenario|StarterScenario]] (core)
 - [[letrain.mvp.View|View]] (core)
 - [[letrain.mvp.impl.AutoPilotMixin|AutoPilotMixin]] (core)
 - [[letrain.mvp.impl.EventLogManager|EventLogManager]] (core)

@@ -2,6 +2,9 @@
 Ideas.adoc
 target/
 *.ltr
+!/scenarios/01-drive.ltr
+!/scenarios/02-stop.ltr
+!/scenarios/03-shuttle.ltr
 /output/
 unused_sound/
 docs/.obsidian/

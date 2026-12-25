@@ -50,6 +50,7 @@ import letrain.mvp.FileMenuText;
 import letrain.mvp.GameViewListener;
 import letrain.mvp.MenuText;
 import letrain.mvp.Model.GameModeMenuOption;
+import letrain.mvp.StarterScenario;
 import letrain.visitor.terminal.TerminalPalette;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -383,6 +384,10 @@ public class TerminalView implements letrain.mvp.View {
      * before {@link #paint()}.
      */
     public void drawRoutePreviewStatus(String text) {
+        drawMapStatus(text);
+    }
+
+    void drawMapStatus(String text) {
         if (gameBox == null || gameBoxSize == null) {
             return;
         }
@@ -1931,7 +1936,7 @@ public class TerminalView implements letrain.mvp.View {
         contentPanel.addComponent(new EmptySpace(new TerminalSize(0, 1)));
         final Map<Character, Runnable> hotkeyActions = new java.util.HashMap<>();
         for (FileMenuText.Item item : fileMenuItems(hasGame)) {
-            Runnable action = fileMenuAction(item, window);
+            Runnable action = fileMenuAction(item, window, gui);
             Button button = new Button(FileMenuText.displayLabel(item), action);
             button.setEnabled(item.enabled());
             // Alt mnemonic tinted like the rest of the dialogs (#803).
@@ -1979,9 +1984,33 @@ public class TerminalView implements letrain.mvp.View {
         return FileMenuText.items(FileMenuText.MenuState.terminal(hasGame));
     }
 
+    private void showStarterScenarios(Window menu, MultiWindowTextGUI gui) {
+        BasicWindow picker = new BasicWindow("Scenarios");
+        picker.setHints(Arrays.asList(Window.Hint.CENTERED));
+        picker.setCloseWindowWithEscape(true);
+        Panel choices = new Panel(new LinearLayout(Direction.VERTICAL));
+        for (StarterScenario scenario : StarterScenario.values()) {
+            choices.addComponent(new Button(scenario.label(), () -> {
+                picker.close();
+                menu.close();
+                gameViewListener.onStarterScenario(scenario);
+            }));
+        }
+        choices.addComponent(new Button("Back", picker::close));
+        picker.setComponent(choices);
+        gui.addWindowAndWait(picker);
+    }
+
     /** Action of one File menu row; locked rows stay disabled and never run it. */
-    private Runnable fileMenuAction(FileMenuText.Item item, Window window) {
+    private Runnable fileMenuAction(FileMenuText.Item item, Window window, MultiWindowTextGUI gui) {
         switch (item.command()) {
+            case LEARN:
+                return () -> {
+                    window.close();
+                    gameViewListener.onStarterScenario(StarterScenario.DRIVE);
+                };
+            case SCENARIOS:
+                return () -> showStarterScenarios(window, gui);
             case NEW:
                 return () -> {
                     window.close();
