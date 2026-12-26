@@ -58,6 +58,16 @@
              must never go through Maven filtering. -->
         <resources>
             <resource>
+                <directory>${project.basedir}/../scenarios</directory>
+                <targetPath>scenarios</targetPath>
+                <filtering>false</filtering>
+                <includes>
+                    <include>01-drive.ltr</include>
+                    <include>02-stop.ltr</include>
+                    <include>03-shuttle.ltr</include>
+                </includes>
+            </resource>
+            <resource>
                 <directory>src/main/resources</directory>
                 <filtering>false</filtering>
                 <excludes>

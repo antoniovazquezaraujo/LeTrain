@@ -48,6 +48,7 @@ import letrain.ground.TerrainPreview;
 import letrain.itinerary.Punctuality;
 import letrain.mvp.EditorText;
 import letrain.mvp.FileMenuText;
+import letrain.mvp.StarterScenario;
 import letrain.mvp.MenuText;
 import letrain.mvp.CoverArt;
 import letrain.mvp.Model;
@@ -1338,6 +1339,29 @@ public class Gdx3DHud {
      *        uses it to show the cover again (D8, #777)
      */
     public void showFileMenu(boolean hasGame, Runnable onDismissed) {
+        List<MenuChoice> rows = new ArrayList<>();
+        for (FileMenuText.Item item : FileMenuText.items(FileMenuText.MenuState.graphic(hasGame))) {
+            rows.add(new MenuChoice(fileMenuButtonText(item), FileMenuText.mnemonic(item.command()),
+                    item.enabled(), item.disabledReason(), fileMenuAction(item.command())));
+        }
+        showMenu(rows, hasGame ? onDismissed : () -> Gdx.app.exit());
+    }
+
+    private record MenuChoice(String label, char mnemonic, boolean enabled, String disabledReason,
+            Runnable action) {
+    }
+
+    void showStarterMenu() {
+        List<MenuChoice> rows = new ArrayList<>();
+        for (StarterScenario scenario : StarterScenario.values()) {
+            rows.add(new MenuChoice(scenario.label(), '\0', true, "",
+                    () -> view.onStarterScenario(scenario)));
+        }
+        rows.add(new MenuChoice("Cancel", 'C', true, "", view::showFileMenu));
+        showMenu(rows, view::showFileMenu);
+    }
+
+    private void showMenu(List<MenuChoice> rows, Runnable onDismissed) {
         if (fileMenuOpen) {
             return;
         }
@@ -1359,8 +1383,6 @@ public class Gdx3DHud {
                     new com.badlogic.gdx.scenes.scene2d.ui.Dialog("",
                             skin.get("dialog", Window.WindowStyle.class));
 
-            // close just hides the menu (a row acted); dismiss also notifies the boot flow when the
-            // player leaves the menu with Esc and still has no game (D8, #777).
             final Runnable close = () -> {
                 fileMenuOpen = false;
                 blocker.remove();
@@ -1373,24 +1395,21 @@ public class Gdx3DHud {
                 }
             };
 
-            // One row per shared item, in the shared order. Locked rows are non-focusable and
-            // keep their label greyed out, with the lock reason coming from the shared wording.
-            // Since S4 (#777) New is enabled and opens the 3D New Game dialog; Settings stays
-            // disabled with the parity reason until S4b.
             final List<TextButton> focusable = new ArrayList<>();
             final java.util.Map<TextButton, Runnable> actions = new java.util.HashMap<>();
             final java.util.Map<Character, Runnable> hotkeyActions = new java.util.HashMap<>();
-            for (FileMenuText.Item item : FileMenuText
-                    .items(FileMenuText.MenuState.graphic(hasGame))) {
-                // Alt access key in the label, tinted like every other dialog (#803).
+            for (MenuChoice item : rows) {
                 final TextButton button =
-                        new TextButton(settingsHotkeyLabel(fileMenuButtonText(item),
-                                FileMenuText.mnemonic(item.command())), skin);
-                final Runnable action = fileMenuAction(item, close);
+                        new TextButton(settingsHotkeyLabel(item.label(), item.mnemonic()), skin);
+                final Runnable action = () -> {
+                    close.run();
+                    item.action().run();
+                };
                 if (item.enabled()) {
                     focusable.add(button);
-                    hotkeyActions.put(Character.toLowerCase(FileMenuText.mnemonic(item.command())),
-                            action);
+                    if (item.mnemonic() != 0) {
+                        hotkeyActions.put(Character.toLowerCase(item.mnemonic()), action);
+                    }
                 } else {
                     button.setDisabled(true);
                     button.getLabel().setColor(Color.GRAY);
@@ -1457,14 +1476,7 @@ public class Gdx3DHud {
                         return true;
                     }
                     if (keycode == Input.Keys.ESCAPE) {
-                        // #803 (owner decision): at the boot menu Esc quits like the Quit row; with
-                        // a
-                        // game running it just closes the menu (D11).
-                        if (hasGame) {
-                            dismiss.run();
-                        } else {
-                            Gdx.app.exit();
-                        }
+                        dismiss.run();
                         return true;
                     }
                     return true;
@@ -1504,34 +1516,16 @@ public class Gdx3DHud {
     }
 
     /** Action of one File menu row; locked rows stay disabled and never run it. */
-    private Runnable fileMenuAction(FileMenuText.Item item, Runnable close) {
-        switch (item.command()) {
-            case NEW:
-                return () -> {
-                    close.run();
-                    view.onNewGame();
-                };
-            case LOAD:
-                return () -> {
-                    close.run();
-                    view.showLoadDialog();
-                };
-            case SAVE:
-                return () -> {
-                    close.run();
-                    view.showSaveDialog();
-                };
-            case SETTINGS:
-                return () -> {
-                    close.run();
-                    view.onSettings();
-                };
-            case QUIT:
-                return () -> Gdx.app.exit();
-            default:
-                return () -> {
-                };
-        }
+    private Runnable fileMenuAction(FileMenuText.Command command) {
+        return switch (command) {
+            case LEARN -> () -> view.onStarterScenario(StarterScenario.DRIVE);
+            case SCENARIOS -> this::showStarterMenu;
+            case NEW -> view::onNewGame;
+            case LOAD -> view::showLoadDialog;
+            case SAVE -> view::showSaveDialog;
+            case SETTINGS -> view::onSettings;
+            case QUIT -> () -> Gdx.app.exit();
+        };
     }
 
     /**
@@ -3135,6 +3129,14 @@ public class Gdx3DHud {
      * the game stay usable while it is open.
      */
     public void showMessage(String title, String message) {
+        showMessage(title, message, false);
+    }
+
+    void showStarterHelp(StarterScenario scenario) {
+        showMessage(scenario.label(), scenario.hint() + "\n\nEsc to close", true);
+    }
+
+    private void showMessage(String title, String message, boolean starterHelp) {
         Gdx.app.postRunnable(() -> {
             if (messageWindow == null) {
                 buildMessageWindow();
@@ -3151,12 +3153,38 @@ public class Gdx3DHud {
             messageWindow.toFront();
             messageScroll.layout();
             messageScroll.setScrollPercentY(0f);
+            if (starterHelp) {
+                messageWindow.setModal(true);
+                stage.setKeyboardFocus(messageWindow);
+            }
         });
+    }
+
+    // Stage runs before the gameplay input handler. Consume Esc here so it cannot open File.
+    static InputListener messageKeys(Window window, Runnable close) {
+        return new InputListener() {
+            @Override
+            public boolean keyDown(InputEvent event, int keycode) {
+                if (!window.isModal()) {
+                    return false;
+                }
+                if (keycode == Input.Keys.ESCAPE) {
+                    close.run();
+                }
+                return true;
+            }
+
+            @Override
+            public boolean keyTyped(InputEvent event, char character) {
+                return window.isModal();
+            }
+        };
     }
 
     private void buildMessageWindow() {
         messageWindow = new Window("", skin.get("dialog", Window.WindowStyle.class));
         messageWindow.setModal(false);
+        messageWindow.addCaptureListener(messageKeys(messageWindow, this::hideMessage));
         messageWindow.setMovable(true);
         messageWindow.setResizable(false);
         messageWindow.padTop(40);
@@ -3199,6 +3227,12 @@ public class Gdx3DHud {
 
     private void hideMessage() {
         if (messageWindow != null) {
+            if (messageWindow.isModal()) {
+                messageWindow.setModal(false);
+                if (stage.getKeyboardFocus() == messageWindow) {
+                    stage.setKeyboardFocus(null);
+                }
+            }
             messageWindow.setVisible(false);
         }
         stage.setScrollFocus(null);

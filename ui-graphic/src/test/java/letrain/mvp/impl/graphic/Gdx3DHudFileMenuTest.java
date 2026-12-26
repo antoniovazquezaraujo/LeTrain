@@ -3,6 +3,16 @@ package letrain.mvp.impl.graphic;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.badlogic.gdx.Input;
+import com.badlogic.gdx.scenes.scene2d.InputListener;
+import com.badlogic.gdx.scenes.scene2d.ui.Window;
 import java.util.List;
 import letrain.mvp.FileMenuText;
 import org.junit.jupiter.api.DisplayName;
@@ -18,15 +28,32 @@ import org.junit.jupiter.api.Test;
 class Gdx3DHudFileMenuTest {
 
     @Test
+    @DisplayName("Starter help consumes gameplay keys and Esc, passive messages let them through")
+    void starterHelpConsumesEscapeBeforeFileMenu() {
+        Window window = mock(Window.class);
+        Runnable close = mock(Runnable.class);
+        InputListener keys = Gdx3DHud.messageKeys(window, close);
+        when(window.isModal()).thenReturn(true);
+
+        assertTrue(keys.keyDown(null, Input.Keys.UP));
+        assertTrue(keys.keyTyped(null, 'r'));
+        verify(close, never()).run();
+        assertTrue(keys.keyDown(null, Input.Keys.ESCAPE));
+        verify(close).run();
+
+        when(window.isModal()).thenReturn(false);
+        assertFalse(keys.keyDown(null, Input.Keys.ESCAPE));
+        assertFalse(keys.keyTyped(null, 'r'));
+        verify(close).run();
+    }
+
+    @Test
     @DisplayName("every shared row shows the same bare words as 2D (#802)")
     void should_ShowTheSharedLabels() {
         List<FileMenuText.Item> items = FileMenuText.items(FileMenuText.MenuState.graphic(false));
 
-        assertEquals("New", Gdx3DHud.fileMenuButtonText(items.get(0)));
-        assertEquals("Load", Gdx3DHud.fileMenuButtonText(items.get(1)));
-        assertEquals("Save", Gdx3DHud.fileMenuButtonText(items.get(2)));
-        assertEquals("Settings", Gdx3DHud.fileMenuButtonText(items.get(3)));
-        assertEquals("Quit", Gdx3DHud.fileMenuButtonText(items.get(4)));
+        assertEquals(List.of("Learn to play", "New", "Load", "Scenarios", "Settings", "Quit"),
+                items.stream().map(Gdx3DHud::fileMenuButtonText).toList());
     }
 
     @Test
@@ -34,16 +61,17 @@ class Gdx3DHudFileMenuTest {
     void should_ShowEnabledLabels() {
         List<FileMenuText.Item> items = FileMenuText.items(FileMenuText.MenuState.graphic(true));
 
-        assertEquals("Settings", Gdx3DHud.fileMenuButtonText(items.get(3)));
+        assertEquals("Scenarios", Gdx3DHud.fileMenuButtonText(items.get(3)));
+        assertEquals("Settings", Gdx3DHud.fileMenuButtonText(items.get(4)));
         assertEquals("Save", Gdx3DHud.fileMenuButtonText(items.get(2)));
     }
 
     @Test
-    @DisplayName("#803: every 3D row tints the shared N/L/S/E/Q mnemonic")
+    @DisplayName("every boot row tints its shared mnemonic")
     void should_TintTheSharedMnemonics() {
         List<FileMenuText.Item> items = FileMenuText.items(FileMenuText.MenuState.graphic(false));
-        List<String> expected = List.of("[GREEN]N[]ew", "[GREEN]L[]oad", "[GREEN]S[]ave",
-                "S[GREEN]e[]ttings", "[GREEN]Q[]uit");
+        List<String> expected = List.of("Learn to [GREEN]p[]lay", "[GREEN]N[]ew", "[GREEN]L[]oad",
+                "S[GREEN]c[]enarios", "S[GREEN]e[]ttings", "[GREEN]Q[]uit");
 
         for (int i = 0; i < items.size(); i++) {
             FileMenuText.Item item = items.get(i);

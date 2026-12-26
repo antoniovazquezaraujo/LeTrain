@@ -29,6 +29,8 @@ public interface GameViewListener {
 
     default void onExportScenario(File file) {}
 
+    default void onStarterScenario(StarterScenario scenario) {}
+
     default void onImportScenario(File file) {}
 
     /**

@@ -1,0 +1,14 @@
+# LeTrain scenario v1
+# Drive (d)  |  1 select A  |  Up accelerate  |  Down brake before the track ends
+seed 123
+configuration {
+  terrain.waterPercent=0
+  terrain.mountainPercent=0
+}
+on build {
+  go -12,0; face e; write 25;
+  go -8,0; face e; new loco A red;
+}
+program {
+  train 1 set engine on;
+}

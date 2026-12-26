@@ -10,11 +10,6 @@ import letrain.mvp.FileMenuText.Command;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/**
- * Issue #746: the 2D File menu is contextual. At the boot menu (no game) Save and Settings are
- * disabled with their reason; once a game runs both are enabled (Settings opens the S3b dialog,
- * #764). The rows come from the shared {@link FileMenuText}.
- */
 @DisplayName("2D File menu state (#746, settings #764)")
 class TerminalViewFileMenuStateTest {
 
@@ -23,20 +18,17 @@ class TerminalViewFileMenuStateTest {
     }
 
     @Test
-    @DisplayName("without a game: New works and Save/Settings are disabled with the no-game reason")
-    void bootMenu_disablesSave() {
+    @DisplayName("Boot menu offers practice and scenarios before a game exists")
+    void bootMenu_offersStarters() {
         List<FileMenuText.Item> items = TerminalView.fileMenuItems(false);
 
-        assertTrue(item(items, Command.NEW).enabled(), "New starts the first game");
-        assertFalse(item(items, Command.SAVE).enabled());
-        assertFalse(item(items, Command.SETTINGS).enabled(),
-                "there is no running game to configure yet");
-        // #802: the disabled state is enough; the reason stays in the item, not in the label.
-        assertEquals("Save", FileMenuText.displayLabel(item(items, Command.SAVE)));
-        assertEquals("Settings", FileMenuText.displayLabel(item(items, Command.SETTINGS)));
-        assertEquals(FileMenuText.SAVE_NO_GAME_REASON, item(items, Command.SAVE).disabledReason());
-        assertEquals(FileMenuText.SAVE_NO_GAME_REASON,
-                item(items, Command.SETTINGS).disabledReason());
+        assertEquals(
+                List.of(Command.LEARN, Command.NEW, Command.LOAD, Command.SCENARIOS,
+                        Command.SETTINGS, Command.QUIT),
+                items.stream().map(FileMenuText.Item::command).toList());
+        assertTrue(item(items, Command.LEARN).enabled());
+        assertTrue(item(items, Command.SCENARIOS).enabled());
+        assertFalse(item(items, Command.SETTINGS).enabled());
     }
 
     @Test
@@ -44,6 +36,8 @@ class TerminalViewFileMenuStateTest {
     void inGame_enablesSaveAndSettings() {
         List<FileMenuText.Item> items = TerminalView.fileMenuItems(true);
 
+        assertFalse(items.stream().anyMatch(i -> i.command() == Command.LEARN));
+        assertTrue(item(items, Command.SCENARIOS).enabled());
         assertTrue(item(items, Command.NEW).enabled());
         assertTrue(item(items, Command.SAVE).enabled());
         assertTrue(item(items, Command.SETTINGS).enabled(),
