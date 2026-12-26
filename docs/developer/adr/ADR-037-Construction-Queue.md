@@ -124,6 +124,8 @@ esta implementación.
   `WORKING`, `DONE` y `CANCELLED` no se pintan.
 - El guardado se bloquea mientras una obra automática está activa, igual que en 2D; una obra
   pausada sí se puede guardar.
+- En 3D, entrar en Drive conserva los mandos de conducción durante la obra. El bloqueo de
+  edición sigue vigente para la consola, la repetición de comandos y los atajos globales.
 - El bloqueo global de edición manual mientras la obra avanza también se aplica en el cliente 3D:
   se bloquean construcción/borrado de vías, infraestructura, trenes, enganches, consola y atajos de
   edición; la navegación, la cámara, los cambios de modo, `b` Planning, `Drive` y el menú File siguen

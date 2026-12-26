@@ -3,6 +3,8 @@ package letrain.visitor.gdx3d;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 
 import java.util.List;
 import letrain.construction.PlannedWork;
@@ -75,5 +77,36 @@ class PlannedWorksOverlayTest {
         assertTrue(PlannedWorksOverlay.cells(draft().withState(PlannedWork.State.CANCELLED))
                 .isEmpty());
         assertTrue(PlannedWorksOverlay.cells(null).isEmpty());
+    }
+
+    @Test
+    @DisplayName("Frames reuse projections until a work changes, retaining other paths in order")
+    void should_RefreshOnlyChangedWorks() {
+        var cache = new PlannedWorksOverlay.Cache();
+        PlannedWork first = draft();
+        PlannedWork second = PlannedWork.draft(2, first.start(), first.end(), RoutePolicy.DIRECT,
+                first.plan(), 30);
+        var original = cache.projected(List.of(first, second));
+
+        assertSame(original, cache.projected(List.of(first, second)));
+        var paused = cache.projected(List.of(first.withPausedProgress(2, 10, 100), second));
+        assertEquals(2, paused.get(0).size());
+        assertSame(original.get(1), paused.get(1));
+        assertTrue(cache.projected(List.of(first.withState(PlannedWork.State.DONE))).isEmpty());
+        assertTrue(cache.projected(List.of()).isEmpty());
+        assertNotSame(original.get(0), cache.projected(List.of(first)).get(0));
+    }
+
+    @Test
+    @DisplayName("Pending markers follow progress, replacement and cancellation")
+    void should_InvalidatePendingCellsOnChange() {
+        var cache = new PlannedWorksOverlay.Cache();
+        RoutePlan plan = draft().plan();
+        var original = cache.pending(plan, 0);
+        assertSame(original, cache.pending(plan, 0));
+        assertEquals(2, cache.pending(plan, 2).size());
+        assertEquals(3, cache.pending(plan, 0).size());
+        assertNotSame(cache.pending(plan, 0), cache.pending(draft().plan(), 0));
+        assertTrue(cache.pending(null, 0).isEmpty());
     }
 }

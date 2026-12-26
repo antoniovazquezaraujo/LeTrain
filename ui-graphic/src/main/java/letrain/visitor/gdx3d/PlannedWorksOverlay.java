@@ -1,5 +1,7 @@
 package letrain.visitor.gdx3d;
 
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +22,47 @@ public final class PlannedWorksOverlay {
 
     /** One projected cell; endpoint cells use the larger A/B marker. */
     public record Cell(int x, int y, boolean endpoint) {
+    }
+
+    /** One cache per renderer. Immutable works are replaced on edits and state changes. */
+    static final class Cache {
+        private List<PlannedWork> snapshot = List.of();
+        private Map<PlannedWork, List<Cell>> byWork = new IdentityHashMap<>();
+        private List<List<Cell>> projections = List.of();
+        private RoutePlan activePlan;
+        private int progress;
+        private List<Cell> pending = List.of();
+
+        List<List<Cell>> projected(List<PlannedWork> works) {
+            if (snapshot.equals(works)) {
+                return projections;
+            }
+            Map<PlannedWork, List<Cell>> next = new IdentityHashMap<>();
+            List<List<Cell>> ordered = new ArrayList<>();
+            for (PlannedWork work : works) {
+                List<Cell> path = byWork.get(work);
+                if (path == null) {
+                    path = cells(work);
+                }
+                next.put(work, path);
+                if (!path.isEmpty()) {
+                    ordered.add(path);
+                }
+            }
+            snapshot = List.copyOf(works);
+            byWork = next;
+            projections = List.copyOf(ordered);
+            return projections;
+        }
+
+        List<Cell> pending(RoutePlan plan, int builtSteps) {
+            if (plan != activePlan || progress != builtSteps) {
+                pending = cells(plan, builtSteps);
+                activePlan = plan;
+                progress = builtSteps;
+            }
+            return pending;
+        }
     }
 
     private PlannedWorksOverlay() {}
