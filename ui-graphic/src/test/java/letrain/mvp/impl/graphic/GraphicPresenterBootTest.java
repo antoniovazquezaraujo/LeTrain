@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
@@ -15,13 +17,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
+import letrain.command.CommandJournal;
+import letrain.command.ScenarioFile;
 import letrain.mvp.StarterScenario;
 import letrain.mvp.impl.Model;
 import letrain.settings.NewGameForm;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 
 /**
@@ -51,6 +59,54 @@ class GraphicPresenterBootTest {
         Field field = GraphicPresenter.class.getDeclaredField(name);
         field.setAccessible(true);
         field.set(presenter, value);
+    }
+
+    @Test
+    @DisplayName("editor export preserves hand edits verbatim even with an empty journal")
+    void editorExport_keepsOriginalText(@TempDir Path directory) throws Exception {
+        setField("commandJournal", new CommandJournal());
+        doCallRealMethod().when(presenter).onExportScenarioText(any(), any());
+        String text = "# Estación norte\nseed 42\non build {\n  go 3,4;\n}\n";
+
+        presenter.onExportScenarioText(directory.resolve("edited").toFile(), text);
+
+        assertEquals(text, Files.readString(directory.resolve("edited.ltr")));
+    }
+
+    @Test
+    @DisplayName("journal export includes the seed and settings but excludes undone commands")
+    void journalExport_onlyWritesAppliedEntries(@TempDir Path directory) throws Exception {
+        CommandJournal journal = new CommandJournal();
+        journal.record("go 0,0; face e; write 3;");
+        journal.record("go 5,0; face e; write 1;");
+        journal.setApplied(1);
+        setField("commandJournal", journal);
+        doCallRealMethod().when(presenter).onExportScenario(any());
+        Path target = directory.resolve("recorded.ltr");
+
+        presenter.onExportScenario(target.toFile());
+
+        ScenarioFile.Scenario saved = ScenarioFile.parse(Files.readString(target));
+        assertEquals(model.getSeed(), saved.seed());
+        assertFalse(saved.configuration().isEmpty());
+        assertEquals(List.of("go 0,0; face e; write 3;"), saved.buildCommands());
+    }
+
+    @Test
+    @DisplayName("a failed replay leaves the current model and journal in place")
+    void replay_withoutTrack_rejectsLocomotiveBeforeModelSwap() throws Exception {
+        CommandJournal journal = new CommandJournal();
+        journal.record("go 1,2;");
+        setField("commandJournal", journal);
+        doCallRealMethod().when(presenter).playScenarioText(any(), any());
+        String text = ScenarioFile.render(42, List.of("go 0,0;", "new loco A red;"));
+
+        boolean played = presenter.playScenarioText(text, null);
+
+        assertFalse(played);
+        verify(presenter, never()).applyLoadedModel(any(), any());
+        verify(presenter).showMessage(eq("Scenario Error"), contains("No track here"));
+        assertEquals(List.of("go 1,2;"), journal.appliedEntries());
     }
 
     @Test

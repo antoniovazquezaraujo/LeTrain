@@ -117,3 +117,23 @@ Save y escenario son artefactos distintos (runtime vs mundo nuevo) y **no deben 
 ## Fuera de alcance
 - Undo/redo de simulación/economía en vivo.
 - Reescritura urgente de gramáticas (se decide después).
+
+## Instalación de escenarios en 2D y 3D
+
+Los dos presentadores llaman a `ScenarioReplay.build` antes de cambiar el modelo activo.
+La reconstrucción usa un modelo independiente, con la semilla y los ajustes de la receta.
+`TrackMakerContext` permite que `RailTrackMaker` construya la vía sin depender del
+presentador activo, de su audio ni de su historial. Los comandos de construcción y de
+inicio se ejecutan en ese orden. El programa se instala sobre el mundo ya construido.
+Durante la reconstrucción no están disponibles las acciones de cliente como guardar,
+cargar o salir.
+
+Si falla un comando o el programa devuelve errores, el cliente muestra el diagnóstico
+y conserva el mundo y el historial anteriores. Al terminar correctamente, cada cliente
+instala el modelo con su propia cámara y recursos. `ScenarioReplay.resetJournal`
+establece los comandos de construcción como base del diario. Esta protección cubre
+la preparación de la receta, no los fallos al inicializar recursos gráficos.
+
+`ScenarioService` centraliza la escritura de ficheros `.ltr`. La consola exporta las
+entradas aplicadas del diario mediante `ScenarioExporter`. El editor conserva el texto
+que entrega, incluidos los comentarios. El cliente decide cómo anunciar el resultado.
