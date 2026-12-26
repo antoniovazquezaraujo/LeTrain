@@ -1,11 +1,31 @@
 package letrain.track.rail;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import letrain.map.Dir;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-public class ForkRailTrackTest {
-    @ParameterizedTest(name = "fromInt({0}) should return {1}")
-    @CsvSource({"0, E", "1, NE", "2, N", "3, NW", "4, W", "5, SW", "6, S", "7, SE", "8, E",
-            "-1, SE", "-2, S", "-3, SW", "-4, W", "-5, NW", "-6, N", "-7, NE", "-8, E"})
-    void testAddRoute() {}
+class ForkRailTrackTest {
+
+    @ParameterizedTest
+    @CsvSource({"W, E, NE", "E, W, SW", "N, S, SE", "S, N, NW"})
+    @DisplayName("Switching selects the outgoing branch and preserves both return paths")
+    void should_RouteBothBranchesBack_When_ForkIsSwitched(Dir entry, Dir straight, Dir branch) {
+        ForkRailTrack fork = new ForkRailTrack(1);
+        fork.addRoute(entry, straight);
+        fork.addRoute(entry, branch);
+
+        fork.setNormalRoute();
+        assertEquals(straight, fork.getDir(entry));
+        assertEquals(entry, fork.getDir(branch));
+
+        fork.flipRoute();
+        assertEquals(branch, fork.getDir(entry));
+        assertEquals(entry, fork.getDir(straight));
+
+        fork.addRoute(entry, straight);
+        assertEquals(branch, fork.getDir(entry), "Replaying an existing route must not switch it");
+    }
 }
