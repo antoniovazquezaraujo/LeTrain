@@ -1741,7 +1741,7 @@ public class GraphicPresenter extends ApplicationAdapter
     public void showLoadDialog() {
         boolean booting = !gameStarted;
         hud.showFileDialog("Load Game", Gdx3DFileDialog.Mode.OPEN, DEFAULT_SAVEGAME_FILENAME,
-                new String[] {"json"}, (text) -> {
+                new String[] {"json", "ltr"}, (text) -> {
                     if (text != null && !text.trim().isEmpty()) {
                         File file = new File(text);
                         log.info("Loading game from {}", file.getAbsolutePath());
