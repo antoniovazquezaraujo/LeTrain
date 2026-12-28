@@ -18,8 +18,10 @@ El juego se puede controlar tanto en su versión 2D como en la 3D mediante el te
 - El juego abre con una **portada**: en la terminal 2D, una imagen del tren en braille a todo color, que se dibuja aunque la terminal sea más pequeña que la imagen — se centra y se recorta, así que baja el zoom si quieres verla entera; en terminales dumb sin color esa misma imagen se dibuja como puntos de color sobre el fondo de la terminal. La vista 3D pinta a pantalla completa una imagen del tren de letras. Ningún cliente muestra el aviso de "pulsa una tecla": basta con pulsar **cualquier tecla** para pasar al **menú File** — ningún cliente arranca el mundo solo, así que **New** o **Load** son lo que inicia tu red ferroviaria.
 - Pulsa **Esc** para abrir el menú **File**, con las mismas palabras en 2D y 3D: **New**, **Load**, **Save**, **Settings** y **Quit**. **Esc** de nuevo cierra el menú y **Quit** sale del juego. En el menú inicial, **Esc** vuelve a la portada.
   - **New** abre el diálogo de **Nueva Partida**: en 2D, semilla, proporciones de terreno y las secciones del catálogo (ver abajo); en 3D (V1), la semilla y las proporciones de terreno. Es la forma de empezar una partida desde el menú inicial. Con una partida en curso pide confirmación primero (el flujo completo Guardar/Descartar/Cancelar llegará más adelante); la partida sin guardar se descarta.
+  - En 3D, **Load** muestra partidas con extensión `.json` o `.ltr`. Para abrir un guion de escenario, usa **Import** en el editor.
   - **Save** aparece deshabilitado con el motivo *no game in progress* hasta que haya partida.
   - **Settings** abre el diálogo **Settings** en partida en ambos clientes; en el menú inicial sale deshabilitado con *no game in progress*.
+- En 3D, los avisos toman el foco del teclado. Pulsa **Esc** para cerrar el aviso y volver al control anterior.
 - El **LeTrain Editor** ya no tiene botones `Save`/`Load`: viven en el menú File. Los comandos de consola `save;`/`load;` siguen funcionando.
 - El comando de consola **`new game;`** abre el mismo diálogo de Nueva Partida desde la CLI en ambos clientes.
 
