@@ -57,6 +57,24 @@ class StarterScenarioTest {
         assertTrue(journal.entries().isEmpty());
     }
 
+    @Test
+    @DisplayName("Replay replaces undo and redo history with the build commands as a fixed base")
+    void resetJournal_replacesHistoryWithBuildCommands() throws IOException {
+        CommandJournal journal = new CommandJournal();
+        journal.record("go 1,1;");
+        journal.record("go 2,2;");
+        journal.undo(1);
+        List<String> build = List.of("go 3,3;", "face e; write 3;");
+        ScenarioReplay replay =
+                ScenarioReplay.build(ScenarioFile.render(17, build, List.of("go 4,3;")));
+
+        replay.resetJournal(journal);
+
+        assertEquals(build, journal.entries());
+        journal.undo(1);
+        assertEquals(build, journal.appliedEntries());
+    }
+
     private int position() {
         return model.getLocomotives().get(0).getTrack().getPosition().getX();
     }
