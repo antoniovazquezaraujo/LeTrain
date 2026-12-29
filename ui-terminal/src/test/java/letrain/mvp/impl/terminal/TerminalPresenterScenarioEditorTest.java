@@ -2,15 +2,27 @@ package letrain.mvp.impl.terminal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
 import letrain.audio.AudioController;
+import letrain.command.CommandJournal;
+import letrain.command.UndoRedoHistory;
 import letrain.map.Point;
 import letrain.mvp.impl.Model;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 @DisplayName("2D terminal: scenario editor backend")
 class TerminalPresenterScenarioEditorTest {
@@ -139,5 +151,59 @@ class TerminalPresenterScenarioEditorTest {
                 presenter.getModel().getScenarioSettingKeys());
         assertEquals(720, presenter.getModel().getEconomyManager().getDayDurationSeconds());
         assertEquals(10.0, presenter.getModel().getGameClock().getLatitude(), 0.001);
+    }
+
+    @Test
+    @DisplayName("A failed second build command preserves the editing session")
+    void playText_preservesEditingSessionOnBuildFailure() {
+        assertEditingSessionPreserved("frobnicate;\n}\n");
+    }
+
+    @Test
+    @DisplayName("An invalid program preserves the editing session")
+    void playText_preservesEditingSessionOnProgramFailure() {
+        assertEditingSessionPreserved("}\nprogram {\nfrobnicate;\n}\n");
+    }
+
+    private void assertEditingSessionPreserved(String ending) {
+        Model model = new Model(1);
+        TerminalPresenter presenter = presenterWith(model);
+        model.setPauseEditing(true);
+        CommandJournal journal = model.getCommandJournal();
+        journal.startRecording();
+        UndoRedoHistory history = presenter.getUndoRedoHistory();
+        history.begin(model);
+        String edit = "go 7,7; face w; write 1;";
+        journal.record(edit);
+        history.record(edit);
+        String text =
+                "# LeTrain scenario v1\nseed 5\non build {\ngo 0,0; face e; write 2;\n" + ending;
+
+        presenter.onPlayScenarioText(text);
+
+        verify(presenter.view).showMessage(anyString(), anyString());
+        assertSame(model, presenter.getModel());
+        assertTrue(model.getRailMap().getRails().isEmpty());
+        assertSame(journal, model.getCommandJournal());
+        assertEquals(List.of(edit), journal.entries());
+        assertTrue(journal.isRecording());
+        assertSame(history, presenter.getUndoRedoHistory());
+        assertSame(model, history.live());
+        assertEquals(List.of(edit), history.entries());
+        assertEquals(1, history.canUndo());
+    }
+
+    @Test
+    @DisplayName("Export to an existing directory reports an error without announcing success")
+    void exportText_reportsWriteFailure(@TempDir Path directory) throws Exception {
+        TerminalPresenter presenter = presenterWith(new Model(1));
+        Path target = Files.createDirectory(directory.resolve("blocked.ltr"));
+
+        presenter.onExportScenarioText(target.toFile(), "seed 1\n");
+
+        verify(presenter.view).showMessage(eq("Scenario Error"),
+                startsWith("Could not save scenario"));
+        verify(presenter.view, never()).setStatusBarText(startsWith("Scenario saved"));
+        assertTrue(Files.isDirectory(target));
     }
 }

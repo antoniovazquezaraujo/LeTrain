@@ -15,6 +15,8 @@ import com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute;
 import com.badlogic.gdx.graphics.g3d.environment.DirectionalLight;
 import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder;
 import com.badlogic.gdx.scenes.scene2d.Stage;
+import letrain.command.ScenarioReplay;
+import letrain.command.ScenarioService;
 import letrain.construction.ConstructionCompanyCatalog;
 import letrain.construction.ConstructionProgress;
 import letrain.construction.ConstructionService;
@@ -1305,20 +1307,9 @@ public class GraphicPresenter extends ApplicationAdapter
         }
     }
 
-    /** Exports the current editing journal as a scenario file (seed + commands). */
-    private void saveScenario(File file) {
-        try {
-            if (commandJournal.appliedEntries().isEmpty()) {
-                showMessage("Scenario",
-                        "Cannot export: nothing recorded yet (toggle Record/edit mode with 'R' and edit).");
-                return;
-            }
-            writeScenario(file, letrain.command.ScenarioExporter.render(model,
-                    commandJournal.appliedEntries()));
-        } catch (Exception e) {
-            log.error("Error saving scenario to {}", file.getAbsolutePath(), e);
-            showMessage("Scenario Error", "Could not save scenario: " + e.getMessage());
-        }
+    private ScenarioService scenarioService() {
+        return new ScenarioService(this::showMessage,
+                file -> log.info("Scenario saved to {}", file.getAbsolutePath()));
     }
 
     /**
@@ -1332,31 +1323,12 @@ public class GraphicPresenter extends ApplicationAdapter
     /** Generates the scenario's settings section from the settings catalogue. */
     @Override
     public String getConfigurationText() {
-        String section =
-                letrain.command.ScenarioFile.configurationSection(letrain.settings.SettingsCatalog
-                        .scenarioConfiguration(model.getEconomyManager() != null
-                                ? model.getEconomyManager().effectiveConfig()
-                                : null));
-        return section.isBlank() ? "configuration {\n}\n" : section;
+        return letrain.command.ScenarioExporter.configurationText(model);
     }
 
-    /** Exports the (possibly hand-edited) scenario text to a file. */
     @Override
     public void onExportScenarioText(File file, String text) {
-        if (file != null && text != null) {
-            writeScenario(file, text);
-        }
-    }
-
-    private void writeScenario(File file, String text) {
-        file = letrain.command.FileNames.withScenarioExtension(file);
-        try {
-            java.nio.file.Files.writeString(file.toPath(), text);
-            log.info("Scenario saved to {}", file.getAbsolutePath());
-        } catch (Exception e) {
-            log.error("Error saving scenario to {}", file.getAbsolutePath(), e);
-            showMessage("Scenario Error", "Could not save scenario: " + e.getMessage());
-        }
+        scenarioService().exportText(file, text);
     }
 
     /**
@@ -1411,58 +1383,10 @@ public class GraphicPresenter extends ApplicationAdapter
 
     boolean playScenarioText(String text, File file) {
         try {
-            letrain.command.ScenarioFile.Scenario scenario =
-                    letrain.command.ScenarioFile.parse(text);
-            // Apply the scenario's settings (configuration section) to the fresh world BEFORE any
-            // terrain generation, so the scenario reproduces the same terrain and rules regardless
-            // of the local letrain.cfg; the model remembers the keys as scenario-locked (S3a/D10)
-            // and wires the clock with them.
-            letrain.mvp.impl.Model fresh = new letrain.mvp.impl.Model(scenario.seed());
-            fresh.applyScenarioConfiguration(scenario.configuration());
-            applyLoadedModel(fresh, file);
-            // Constructor libre: building the scenario costs nothing (ADR-020).
+            ScenarioReplay replay = ScenarioReplay.build(text);
+            applyLoadedModel(replay.model(), file);
             model.getEconomyManager().setFreeConstruction(true);
-            // Replay silently: re-running a coupling must not play the "link" sound of the user
-            // action it represents.
-            boolean[] failed = {false};
-            runWithoutEventSounds(() -> {
-                for (String cmd : scenario.buildCommands()) {
-                    String error = executeScenarioCommand(cmd);
-                    if (error != null) {
-                        log.error("Scenario build command failed: '{}': {}", cmd, error);
-                        showMessage("Scenario Error", cmd + "\n" + error);
-                        failed[0] = true;
-                        return;
-                    }
-                }
-                for (String cmd : scenario.startCommands()) {
-                    String error = executeScenarioCommand(cmd);
-                    if (error != null) {
-                        log.error("Scenario start command failed: '{}': {}", cmd, error);
-                        showMessage("Scenario Error", cmd + "\n" + error);
-                        failed[0] = true;
-                        return;
-                    }
-                }
-            });
-            if (failed[0]) {
-                return false;
-            }
-            // Materialize the terrain under the whole rebuilt network; otherwise tracks outside the
-            // cursor/render radius appear floating over void until the cursor passes over them.
-            materializeGroundUnderTracks();
-            // Install the scenario's automation program (the operator), if any. It references the
-            // elements just built, so it runs after the build/start replay.
-            if (scenario.program() != null && !scenario.program().isBlank()) {
-                handleScriptErrors(model.setProgram(scenario.program()));
-            }
-            // The imported recipe becomes the journal base, so a later export keeps the whole
-            // network (imported + subsequent edits).
-            commandJournal.clear();
-            for (String cmd : scenario.buildCommands()) {
-                commandJournal.record(cmd);
-            }
-            commandJournal.bake();
+            replay.resetJournal(commandJournal);
             // Scenario = free construction mode: enter the Record/edit mode (frozen, instant,
             // undo).
             model.setPauseEditing(true);
@@ -1475,24 +1399,6 @@ public class GraphicPresenter extends ApplicationAdapter
             showMessage("Scenario Error", "Could not play scenario: " + e.getMessage());
             return false;
         }
-    }
-
-    /** Runs one scenario command through the same console path used by the UI. */
-    private String executeScenarioCommand(String cmd) {
-        return letrain.command.PlayerCommandExecutor.execute(cmd, model, f -> onSaveGame(f),
-                f -> onLoadGame(f), new letrain.command.TurtleBuilder(model, trackMaker),
-                (title, msg) -> showMessage(title, msg), () -> onExitGame(), null, null, false);
-    }
-
-    /**
-     * Generates the ground blocks around every rail tile so the loaded world has terrain visible.
-     */
-    private void materializeGroundUnderTracks() {
-        int r = 2;
-        model.getRailMap().forEach(track -> {
-            letrain.map.Point p = track.getPosition();
-            model.getGroundMap().renderBlock(p.getX() - r, p.getY() - r, r * 2 + 1, r * 2 + 1);
-        });
     }
 
     void applyLoadedModel(letrain.mvp.impl.Model loadedModel, File file) {
@@ -1789,9 +1695,7 @@ public class GraphicPresenter extends ApplicationAdapter
 
     /** Exports the current editing journal as a scenario file (called by the DSL and the UI). */
     public void onExportScenario(File file) {
-        if (file != null) {
-            saveScenario(file);
-        }
+        scenarioService().exportJournal(file, model, commandJournal);
     }
 
     /** Imports (plays) a scenario file: fresh same-seed world + replayed commands. */

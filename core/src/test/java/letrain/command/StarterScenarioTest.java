@@ -1,19 +1,14 @@
 package letrain.command;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.function.BooleanSupplier;
-import letrain.map.Point;
-import letrain.mvp.Presenter;
 import letrain.mvp.StarterScenario;
-import letrain.mvp.View;
 import letrain.mvp.impl.Model;
-import letrain.mvp.impl.RailTrackMaker;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -27,29 +22,57 @@ class StarterScenarioTest {
         ScenarioCompiler.Result result = ScenarioCompiler.compile(text);
         assertTrue(result.ok(), result.diagnostics().toString());
         ScenarioFile.Parts parts = ScenarioFile.split(text);
-        ScenarioFile.Scenario scenario = ScenarioFile.parse(ScenarioFile
-                .compose(parts.scenarioText(), parts.configurationText(), parts.programText()));
-        model = new Model(scenario.seed());
-        model.applyScenarioConfiguration(scenario.configuration());
-        model.postLoadInit();
-        model.getEconomyManager().setFreeConstruction(true);
-        model.updateGroundMap(new Point(-30, -30), 60, 60);
-        model.setMode(Model.GameMode.RAILS);
-        Presenter presenter = mock(Presenter.class);
-        when(presenter.getModel()).thenReturn(model);
-        when(presenter.getView()).thenReturn(mock(View.class));
-        TurtleBuilder builder = new TurtleBuilder(model, new RailTrackMaker(presenter));
-        for (String command : scenario.buildCommands()) {
-            assertNull(PlayerCommandExecutor.execute(command, model, null, null, builder), command);
-        }
-        for (String command : scenario.startCommands()) {
-            assertNull(PlayerCommandExecutor.execute(command, model, null, null, builder), command);
-        }
-        if (!scenario.program().isBlank()) {
-            assertEquals(java.util.List.of(), model.setProgram(scenario.program()));
-        }
+        ScenarioReplay replay = ScenarioReplay.build(ScenarioFile.compose(parts.scenarioText(),
+                parts.configurationText(), parts.programText()));
+        model = replay.model();
         assertEquals(1, model.getLocomotives().size());
         assertEquals(-8, position());
+    }
+
+    @Test
+    @DisplayName("Scenario commands cannot save, load or quit the running client")
+    void rejectsClientCommands() {
+        for (String command : List.of("save;", "load;", "quit;")) {
+            String text = ScenarioFile.render(1, List.of(), List.of(command));
+            IOException failure = assertThrows(IOException.class, () -> ScenarioReplay.build(text));
+            assertTrue(failure.getMessage().contains(command), failure.getMessage());
+        }
+    }
+
+    @Test
+    @DisplayName("A malformed program prevents installation of the scenario")
+    void rejectsMalformedProgram() {
+        String text = ScenarioFile.render(1, List.of(), List.of(), "frobnicate;");
+        IOException failure = assertThrows(IOException.class, () -> ScenarioReplay.build(text));
+        assertTrue(failure.getMessage().contains("Scenario program"), failure.getMessage());
+    }
+
+    @Test
+    @DisplayName("An empty build section is a valid starting world")
+    void acceptsEmptyBuildSection() throws IOException {
+        ScenarioReplay replay = ScenarioReplay.build(ScenarioFile.render(17, List.of()));
+        assertEquals(17, replay.model().getSeed());
+        CommandJournal journal = new CommandJournal();
+        replay.resetJournal(journal);
+        assertTrue(journal.entries().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Replay replaces undo and redo history with the build commands as a fixed base")
+    void resetJournal_replacesHistoryWithBuildCommands() throws IOException {
+        CommandJournal journal = new CommandJournal();
+        journal.record("go 1,1;");
+        journal.record("go 2,2;");
+        journal.undo(1);
+        List<String> build = List.of("go 3,3;", "face e; write 3;");
+        ScenarioReplay replay =
+                ScenarioReplay.build(ScenarioFile.render(17, build, List.of("go 4,3;")));
+
+        replay.resetJournal(journal);
+
+        assertEquals(build, journal.entries());
+        journal.undo(1);
+        assertEquals(build, journal.appliedEntries());
     }
 
     private int position() {

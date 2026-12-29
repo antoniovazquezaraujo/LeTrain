@@ -9,6 +9,7 @@ import letrain.map.Point;
 import letrain.map.Router;
 import letrain.map.impl.SimpleRouter;
 import letrain.mvp.Presenter;
+import letrain.mvp.TrackMakerContext;
 import letrain.mvp.Presenter.TrackType;
 import letrain.track.RailSemaphore;
 import letrain.track.Sensor;
@@ -33,7 +34,7 @@ public class RailTrackMaker {
     private boolean wasRemoving = false;
     private int caterpillarCounter = 0;
     private boolean quantifierReset = true;
-    Presenter presenter;
+    private final TrackMakerContext presenter;
     Point lastCursorPosition = null;
     Integer oldGroundType = null;
     int trackConstructionTimeCounter = 0;
@@ -141,7 +142,12 @@ public class RailTrackMaker {
         this.trackConstructionTimeCounter--;
     }
 
-    public RailTrackMaker(Presenter presenter) {
+    /** Builds tracks without attaching an interactive view or command history. */
+    public static RailTrackMaker headless(letrain.mvp.Model model) {
+        return new RailTrackMaker(() -> model);
+    }
+
+    public RailTrackMaker(TrackMakerContext presenter) {
         this.presenter = presenter;
         if (presenter != null) {
             lastCursorPosition = presenter.getModel().getCursor().getPosition();
@@ -574,10 +580,7 @@ public class RailTrackMaker {
     public boolean createTrack(TrackType type) {
         degreesOfRotation = 0;
         if (makeTrack(type)) {
-            Point position = presenter.getModel().getCursor().getPosition();
-            presenter.getView().ensureVisible(position.getX(), position.getY(),
-                    presenter.getView().getCameraDeadzone(),
-                    presenter.getView().isCameraPagination());
+            ensureCursorVisible();
             return true;
         }
         return false;
@@ -927,6 +930,13 @@ public class RailTrackMaker {
             }
         }
 
+        ensureCursorVisible();
+    }
+
+    private void ensureCursorVisible() {
+        if (presenter.getView() == null) {
+            return;
+        }
         Point position = presenter.getModel().getCursor().getPosition();
         presenter.getView().ensureVisible(position.getX(), position.getY(),
                 presenter.getView().getCameraDeadzone(), presenter.getView().isCameraPagination());

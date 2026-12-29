@@ -59,6 +59,12 @@ public final class ScenarioExporter {
         return start;
     }
 
+    /** The editor always needs a configuration block, even for an empty catalogue. */
+    public static String configurationText(Model model) {
+        String section = ScenarioFile.configurationSection(configuration(model));
+        return section.isBlank() ? "configuration {\n}\n" : section;
+    }
+
     /** Renders the full scenario (seed + settings + on build + on start + the program). */
     public static String render(Model model, List<String> buildCommands) {
         return ScenarioFile.render(model.getSeed(), configuration(model), buildCommands,
