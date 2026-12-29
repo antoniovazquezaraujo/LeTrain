@@ -16,8 +16,10 @@ The game can be controlled via the keyboard in both its 2D and 3D versions. Belo
 - The game opens with a **title cover**: in the 2D terminal, a full-colour braille picture of the train, drawn even when the terminal is smaller than the picture — it is centred and cropped, so lower the zoom if you want to see it whole; on dumb terminals with no colour the same picture is drawn as plain coloured dots over the terminal background. The 3D view paints a full-screen picture of the letter-train. Neither client shows a "press any key" hint: just press **any key** to continue to the **File menu** — neither client auto-starts a world, so **New** or **Load** is what starts your railway.
 - Press **Esc** to open the **File** menu, with the same words in 2D and 3D: **New**, **Load**, **Save**, **Settings** and **Quit**. **Esc** closes the menu again and **Quit** leaves the game. At the boot menu, **Esc** goes back to the title cover.
   - **New** opens the **New Game** dialog: in 2D, seed, terrain proportions and the catalogue sections (see below); in 3D (V1), the seed and the terrain proportions. It is the way to start a game from the boot menu. With a game in progress it asks for confirmation first (the full Save/Discard/Cancel flow arrives later); the unsaved game is discarded.
+  - In 3D, **Load** lists saved games with either a `.json` or a `.ltr` extension. Use **Import** in the editor for scenario scripts.
   - **Save** is disabled with the reason *no game in progress* until a game is running.
   - **Settings** opens the in-game **Settings** dialog in both clients while a game is running; at the boot menu it is disabled with *no game in progress*.
+- In 3D, message dialogs take keyboard focus. Press **Esc** to dismiss the message and return to the previous control.
 - The in-game **LeTrain Editor** no longer has `Save`/`Load` buttons: they live in the File menu. The console commands `save;`/`load;` still work.
 - Console command **`new game;`** opens the same New Game dialog from the CLI in both clients.
 

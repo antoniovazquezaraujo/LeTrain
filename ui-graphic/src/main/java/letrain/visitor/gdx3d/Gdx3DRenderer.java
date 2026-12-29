@@ -3,6 +3,7 @@ package letrain.visitor.gdx3d;
 import com.badlogic.gdx.graphics.g3d.ModelInstance;
 import java.util.ArrayList;
 import java.util.List;
+import letrain.planner.RoutePlan;
 import letrain.economy.EconomyManager;
 import letrain.ground.Ground;
 import letrain.ground.GroundMap;
@@ -63,6 +64,8 @@ public class Gdx3DRenderer implements Visitor {
 
     private float animationAlpha = 1.0f;
     private boolean isXRayActive = false;
+    private final PlannedWorksOverlay.Cache overlays = new PlannedWorksOverlay.Cache();
+    private List<PlannedWorksOverlay.Cell> pendingCells = List.of();
 
     public Gdx3DRenderer(Gdx3DResourceContext resourceContext) {
         this.resourceContext = resourceContext;
@@ -135,6 +138,11 @@ public class Gdx3DRenderer implements Visitor {
 
     public void setAnimationAlpha(float alpha) {
         this.animationAlpha = alpha;
+    }
+
+    /** Routes the pending cells of the active automatic work; {@code null} clears the ghost. */
+    public void setActiveConstruction(RoutePlan plan, int builtSteps) {
+        pendingCells = overlays.pending(plan, Math.max(0, builtSteps));
     }
 
     public void init() {}
@@ -253,15 +261,48 @@ public class Gdx3DRenderer implements Visitor {
                 t.accept(infrastructureRenderer);
             }
         });
+        renderPlannedWorks(model);
+        renderConstructionGhost();
         visitCursor(model.getCursor());
     }
 
+    private void renderPlannedWorks(Model model) {
+        var works = model.getPlannedWorks();
+        for (List<PlannedWorksOverlay.Cell> path : overlays
+                .projected(works == null ? List.of() : works.works())) {
+            renderMarkers(path, resourceContext.plannedWorkModel,
+                    resourceContext.plannedEndpointModel, 0.12f, 0.22f);
+        }
+    }
+
+    private void renderConstructionGhost() {
+        renderMarkers(pendingCells, resourceContext.constructionGhostModel,
+                resourceContext.constructionGhostEndpointModel, 0.16f, 0.26f);
+    }
+
+    private void renderMarkers(List<PlannedWorksOverlay.Cell> cells,
+            com.badlogic.gdx.graphics.g3d.Model track, com.badlogic.gdx.graphics.g3d.Model endpoint,
+            float trackHeight, float endpointHeight) {
+        for (PlannedWorksOverlay.Cell cell : cells) {
+            if (isVisible(cell.x(), cell.y())) {
+                ModelInstance marker =
+                        resourceContext.getModelInstance(cell.endpoint() ? endpoint : track);
+                marker.transform.setToTranslation(cell.x() + 0.5f,
+                        cell.endpoint() ? endpointHeight : trackHeight, cell.y() + 0.5f);
+                instances.add(marker);
+            }
+        }
+    }
+
     private boolean isVisible(letrain.map.Point pos) {
+        return isVisible(pos.getX(), pos.getY());
+    }
+
+    private boolean isVisible(int x, int y) {
         if (camera == null) {
             return true;
         }
-        return camera.frustum.boundsInFrustum(pos.getX() + 0.5f, 0.5f, pos.getY() + 0.5f, 0.5f,
-                0.5f, 0.5f);
+        return camera.frustum.boundsInFrustum(x + 0.5f, 0.5f, y + 0.5f, 0.5f, 0.5f, 0.5f);
     }
 
     @Override

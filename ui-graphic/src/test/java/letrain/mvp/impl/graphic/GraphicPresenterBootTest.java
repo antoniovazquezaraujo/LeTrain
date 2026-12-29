@@ -21,6 +21,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import letrain.command.CommandJournal;
 import letrain.command.ScenarioFile;
 import letrain.mvp.StarterScenario;
@@ -285,6 +286,29 @@ class GraphicPresenterBootTest {
 
         verify(presenter).showCover();
         assertTrue(presenter.isCoverActive());
+    }
+
+    @Test
+    @DisplayName("Load lists JSON and LTR saves and passes the selected LTR path to the loader")
+    void should_LoadSelectedLtr_When_BrowsingSavedGames(@TempDir Path directory) throws Exception {
+        Files.createFile(directory.resolve("a.json"));
+        Files.createFile(directory.resolve("b.LTR"));
+        Files.createFile(directory.resolve("notes.txt"));
+        doCallRealMethod().when(presenter).showLoadDialog();
+        ArgumentCaptor<String[]> extensions = ArgumentCaptor.forClass(String[].class);
+        ArgumentCaptor<Consumer<String>> selection = ArgumentCaptor.captor();
+
+        presenter.showLoadDialog();
+
+        verify(hud).showFileDialog(any(), any(), any(), extensions.capture(), selection.capture(),
+                any());
+        List<FileDialogEntries.Entry> files =
+                FileDialogEntries.entries(directory.toFile(), extensions.getValue()).stream()
+                        .filter(entry -> !entry.directory()).toList();
+        assertEquals(List.of("a.json", "b.LTR"),
+                files.stream().map(FileDialogEntries.Entry::label).toList());
+        selection.getValue().accept(files.get(1).file().getAbsolutePath());
+        verify(presenter).onLoadGame(directory.resolve("b.LTR").toFile());
     }
 
     @Test

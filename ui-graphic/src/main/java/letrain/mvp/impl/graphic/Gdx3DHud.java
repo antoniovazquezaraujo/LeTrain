@@ -194,6 +194,7 @@ public class Gdx3DHud {
     private Label coverVersion;
 
     private Window messageWindow;
+    private Actor focusBeforeMessage;
     private ScrollPane messageScroll;
     private Label messageLabel;
 
@@ -3137,20 +3138,12 @@ public class Gdx3DHud {
         };
     }
 
-    /**
-     * Shows a message (console help/info, listings, errors) in the right-side panel. It is
-     * deliberately **not** a dialog: the panel never takes the keyboard focus, so the console and
-     * the game stay usable while it is open.
-     */
-    public void showMessage(String title, String message) {
-        showMessage(title, message, false);
-    }
-
     void showStarterHelp(StarterScenario scenario) {
-        showMessage(scenario.label(), scenario.hint() + "\n\nEsc to close", true);
+        showMessage(scenario.label(), scenario.hint() + "\n\nEsc to close");
     }
 
-    private void showMessage(String title, String message, boolean starterHelp) {
+    /** Show a modal message and return keyboard control to the caller on dismissal. */
+    public void showMessage(String title, String message) {
         Gdx.app.postRunnable(() -> {
             if (messageWindow == null) {
                 buildMessageWindow();
@@ -3167,21 +3160,19 @@ public class Gdx3DHud {
             messageWindow.toFront();
             messageScroll.layout();
             messageScroll.setScrollPercentY(0f);
-            if (starterHelp) {
-                messageWindow.setModal(true);
-                stage.setKeyboardFocus(messageWindow);
+            Actor focused = stage.getKeyboardFocus();
+            if (focused == null || !focused.isDescendantOf(messageWindow)) {
+                focusBeforeMessage = focused;
             }
+            stage.setKeyboardFocus(messageWindow);
         });
     }
 
     // Stage runs before the gameplay input handler. Consume Esc here so it cannot open File.
-    static InputListener messageKeys(Window window, Runnable close) {
+    static InputListener messageKeys(Runnable close) {
         return new InputListener() {
             @Override
             public boolean keyDown(InputEvent event, int keycode) {
-                if (!window.isModal()) {
-                    return false;
-                }
                 if (keycode == Input.Keys.ESCAPE) {
                     close.run();
                 }
@@ -3190,15 +3181,15 @@ public class Gdx3DHud {
 
             @Override
             public boolean keyTyped(InputEvent event, char character) {
-                return window.isModal();
+                return true;
             }
         };
     }
 
     private void buildMessageWindow() {
         messageWindow = new Window("", skin.get("dialog", Window.WindowStyle.class));
-        messageWindow.setModal(false);
-        messageWindow.addCaptureListener(messageKeys(messageWindow, this::hideMessage));
+        messageWindow.setModal(true);
+        messageWindow.addCaptureListener(messageKeys(this::hideMessage));
         messageWindow.setMovable(true);
         messageWindow.setResizable(false);
         messageWindow.padTop(40);
@@ -3213,7 +3204,7 @@ public class Gdx3DHud {
         messageWindow.add(messageScroll).grow().padLeft(12).padRight(12);
 
         messageWindow.row();
-        TextButton close = new TextButton("Cerrar", skin);
+        TextButton close = new TextButton("Cerrar (Esc)", skin);
         close.addListener(new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
@@ -3240,16 +3231,25 @@ public class Gdx3DHud {
     }
 
     private void hideMessage() {
-        if (messageWindow != null) {
-            if (messageWindow.isModal()) {
-                messageWindow.setModal(false);
-                if (stage.getKeyboardFocus() == messageWindow) {
-                    stage.setKeyboardFocus(null);
-                }
-            }
-            messageWindow.setVisible(false);
+        messageWindow.setVisible(false);
+        Actor focused = stage.getKeyboardFocus();
+        if (focused != null && focused.isDescendantOf(messageWindow)) {
+            stage.setKeyboardFocus(messageReturnFocus(stage, focusBeforeMessage));
         }
+        focusBeforeMessage = null;
         stage.setScrollFocus(null);
+    }
+
+    static Actor messageReturnFocus(Stage stage, Actor previous) {
+        if (previous == null || previous.getStage() != stage) {
+            return null;
+        }
+        for (Actor actor = previous; actor != null; actor = actor.getParent()) {
+            if (!actor.isVisible()) {
+                return null;
+            }
+        }
+        return previous;
     }
 
     public void showIDE() {

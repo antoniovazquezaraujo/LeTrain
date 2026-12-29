@@ -3,7 +3,8 @@ package letrain.mvp.impl.graphic;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -11,7 +12,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.badlogic.gdx.Input;
+import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.InputListener;
+import com.badlogic.gdx.scenes.scene2d.Stage;
 import com.badlogic.gdx.scenes.scene2d.ui.Window;
 import java.util.List;
 import letrain.mvp.FileMenuText;
@@ -28,23 +31,33 @@ import org.junit.jupiter.api.Test;
 class Gdx3DHudFileMenuTest {
 
     @Test
-    @DisplayName("Starter help consumes gameplay keys and Esc, passive messages let them through")
-    void starterHelpConsumesEscapeBeforeFileMenu() {
-        Window window = mock(Window.class);
+    @DisplayName("Messages and starter help consume gameplay keys and close on Esc before File")
+    void messagesConsumeEscapeBeforeFileMenu() {
         Runnable close = mock(Runnable.class);
-        InputListener keys = Gdx3DHud.messageKeys(window, close);
-        when(window.isModal()).thenReturn(true);
+        InputListener keys = Gdx3DHud.messageKeys(close);
 
         assertTrue(keys.keyDown(null, Input.Keys.UP));
         assertTrue(keys.keyTyped(null, 'r'));
         verify(close, never()).run();
         assertTrue(keys.keyDown(null, Input.Keys.ESCAPE));
         verify(close).run();
+    }
 
-        when(window.isModal()).thenReturn(false);
-        assertFalse(keys.keyDown(null, Input.Keys.ESCAPE));
-        assertFalse(keys.keyTyped(null, 'r'));
-        verify(close).run();
+    @Test
+    @DisplayName("Closing a message restores focus only to a control still visible on stage")
+    void should_RestoreFocusOnlyToVisibleControls() {
+        Stage stage = mock(Stage.class);
+        Window window = mock(Window.class);
+        Actor button = mock(Actor.class);
+        when(button.getParent()).thenReturn(window);
+        when(button.isVisible()).thenReturn(true);
+        when(window.isVisible()).thenReturn(true);
+
+        assertNull(Gdx3DHud.messageReturnFocus(stage, button));
+        when(button.getStage()).thenReturn(stage);
+        assertSame(button, Gdx3DHud.messageReturnFocus(stage, button));
+        when(window.isVisible()).thenReturn(false);
+        assertNull(Gdx3DHud.messageReturnFocus(stage, button));
     }
 
     @Test
