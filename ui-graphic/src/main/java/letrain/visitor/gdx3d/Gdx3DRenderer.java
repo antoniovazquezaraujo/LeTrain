@@ -7,6 +7,7 @@ import letrain.planner.RoutePlan;
 import letrain.economy.EconomyManager;
 import letrain.ground.Ground;
 import letrain.ground.GroundMap;
+import letrain.map.Point;
 import letrain.map.impl.RailMap;
 import letrain.mvp.Model;
 import letrain.track.RailSemaphore;
@@ -66,6 +67,8 @@ public class Gdx3DRenderer implements Visitor {
     private boolean isXRayActive = false;
     private final PlannedWorksOverlay.Cache overlays = new PlannedWorksOverlay.Cache();
     private List<PlannedWorksOverlay.Cell> pendingCells = List.of();
+    private List<PlannedWorksOverlay.Cell> previewCells = List.of();
+    private int editingWorkId = -1;
 
     public Gdx3DRenderer(Gdx3DResourceContext resourceContext) {
         this.resourceContext = resourceContext;
@@ -145,6 +148,11 @@ public class Gdx3DRenderer implements Visitor {
         pendingCells = overlays.pending(plan, Math.max(0, builtSteps));
     }
 
+    public void setRoutePreview(int editingId, RoutePlan plan, Point start, Point end) {
+        editingWorkId = editingId;
+        previewCells = PlannedWorksOverlay.preview(plan, start, end);
+    }
+
     public void init() {}
 
     public void clear() {
@@ -187,7 +195,8 @@ public class Gdx3DRenderer implements Visitor {
 
     public void visitModel(Model model, com.badlogic.gdx.graphics.Camera camera) {
         this.camera = camera;
-        this.isXRayActive = model.isXRayActive();
+        // Show the cursor and the whole candidate path through mountains, including tunnels.
+        this.isXRayActive = model.isXRayActive() || model.getMode() == Model.GameMode.CONNECT;
         clear();
 
         // X-RAY Detection: Are we inside any mountain or tunnel?
@@ -269,10 +278,12 @@ public class Gdx3DRenderer implements Visitor {
     private void renderPlannedWorks(Model model) {
         var works = model.getPlannedWorks();
         for (List<PlannedWorksOverlay.Cell> path : overlays
-                .projected(works == null ? List.of() : works.works())) {
+                .projected(works == null ? List.of() : works.works(), editingWorkId)) {
             renderMarkers(path, resourceContext.plannedWorkModel,
                     resourceContext.plannedEndpointModel, 0.12f, 0.22f);
         }
+        renderMarkers(previewCells, resourceContext.constructionGhostModel,
+                resourceContext.plannedEndpointModel, 0.18f, 0.3f);
     }
 
     private void renderConstructionGhost() {

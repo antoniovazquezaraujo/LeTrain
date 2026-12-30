@@ -23,10 +23,9 @@
 > Depende de ADR-034, ADR-035, ADR-036 y ADR-037. La calidad de construcción y el mantenimiento se
 > separan en [[ADR-039-Track-Quality-and-Maintenance|ADR-039]].
 >
-> El cliente 3D ya ofrece `Gdx3DPlanningWindow`: lista y gestiona obras existentes con el mismo
-> `ConstructionService` (Run, Pause, Resume, Cancel, Delete, Quotes y Close). `Add` y `Edit`
-> siguen siendo 2D hasta que exista una preview de ruta 3D; las rutas `DRAFT`/`PAUSED` ya se pintan
-> en el mapa 3D como puntos cyan con extremos ámbar.
+> Ambos clientes permiten crear, editar, presupuestar y ejecutar obras. La ventana 3D
+> `Gdx3DPlanningWindow` utiliza la misma sesión de planificación y el mismo servicio de
+> construcción que la terminal.
 
 ## Contexto
 
@@ -63,11 +62,14 @@ La construcción inmediata seguirá existiendo como opción, pero dejará de ser
 
 ### 2. Lista de obras
 
-**Implementación 3D actual:** la ventana Scene2D `Gdx3DPlanningWindow` replica la tabla y las
-acciones de gestión de la lista 2D sobre el `ConstructionService` compartido. `Gdx3DHud` muestra
-`B:Planning` y la tecla `b` abre la ventana sin crear una ruta. `Add`/`Edit` se aplazan porque
-necesitan una preview de ruta 3D; la lista 3D solo gestiona obras creadas en 2D o cargadas de un
-savegame.
+En 3D, `B:Planning` abre la lista de obras. `Add` inicia una `RoutePreviewSession` para elegir A y B.
+`Edit` abre un borrador con los extremos fijos y permite cambiar la política. Al guardar la
+edición se conserva el identificador de obra y se invalida la cotización anterior. La nueva ruta
+puede requerir capacidades distintas de la constructora.
+
+Guardar o cancelar devuelve al jugador a la lista 3D. Al guardar queda seleccionada la fila para
+pedir ofertas con `Q`. Una advertencia de ocupación permite conservar el borrador. `Run` vuelve a
+validar el trazado antes de iniciar la obra. Una obra `WORKING` o `PAUSED` impide abrir `Add` o `Edit`.
 
 Cada entrada de la lista debe guardar, como mínimo:
 
@@ -85,10 +87,9 @@ Cada entrada de la lista debe guardar, como mínimo:
 La lista debe mostrar el total de las obras seleccionadas. El dueño quiere poder comparar y
 priorizar antes de gastar.
 
-La fase 1 implementa un subconjunto: origen, destino, política, `RoutePlan`, coste y tiempo
-estimados, con estado `DRAFT`. Los campos de constructora, cotizaciones, calidad, velocidad y zona
-pertenecen a fases posteriores; no se muestran todavía en la tabla. Al guardar una ruta se crean
-las marcas `Way-<id>-start` y `Way-<id>-end` en sus extremos.
+La fase 1 guarda origen, destino, política, `RoutePlan`, coste y tiempo estimados, con estado
+`DRAFT`. Al añadir una ruta se crean las marcas `Way-<id>-start` y `Way-<id>-end` en sus extremos.
+La fase 2 añade la empresa, la calidad, el importe y el plazo a la tabla al elegir una oferta.
 
 ### 3. Constructoras y cotizaciones
 
@@ -244,12 +245,10 @@ funcione. No forma parte de esta ADR.
 
 ## Fuera de alcance
 
-- Implementar constructoras, cotizaciones, zonas o el pago por adelantado (la lista de borradores
-  de fase 1 ya existe).
+- Implementar zonas de exclusión.
 - Cambiar la cola actual de una obra.
 - Calidad real y mantenimiento (ADR-039).
 - Comando `connect`.
-- Integración 3D.
 
 ## Consecuencias
 

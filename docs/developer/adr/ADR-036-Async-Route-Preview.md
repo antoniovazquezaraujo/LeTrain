@@ -60,8 +60,8 @@ sustituye al antiguo `PREVIEW` como estado navegable.
 
 ### Progreso
 
-Mientras `PLANNING`, la barra de estado muestra una barra **indeterminada/animada**, fase, número
-de nodos y tiempo:
+Durante `PLANNING`, el HUD 3D indica que está calculando la ruta. En la terminal se muestra una
+barra **indeterminada/animada** con fase, número de nodos y tiempo:
 
 ```text
 Connect · PLANNING · SEARCH · 234k nodes · 3.2 s · [░░██░░░░] · Esc cancel
@@ -77,11 +77,10 @@ Con un plan calculado, el mapa vuelve a ser navegable. La preview deja de captur
 navegación:
 
 - Cursor: flechas, `hjkl`.
-- Página: `PgUp`/`PgDn` y el resto de la navegación de mapa existente.
+- Página en 2D: `PgUp`/`PgDn` y el resto de la navegación de mapa existente.
 - Zoom/cámara 2D: `z`/`Z` y las teclas actuales.
-- Consola: `:` abre el modo comando.
-- 3D: cuando llegue, la orientación de cámara tendrá sus propias teclas; la selección de ruta no
-  las tocará.
+- Consola en 2D: `:` abre el modo comando.
+- En la vista previa 3D, `PgUp`/`PgDn` y `[`/`]` cambian de política.
 - El plan y los extremos A/B quedan fijos; navegar no replanifica.
 - La barra de estado de `PREVIEW` anuncia las teclas de ruta como `Space A/B` y `[ ] policy`.
 
@@ -96,13 +95,13 @@ Teclas de ruta, únicas y fuera de la navegación:
 - `Esc`: cancelar la preview.
 - Si la política pedida no está cacheada, `[`/`]` vuelve a `PLANNING`; si está, se muestra al
   instante.
-- `Space` no hace nada en `PLANNING` (solo `Esc`/`Shift+C`) ni se intercepta en
-  `PICK_START`/`PICK_END`.
+- `Space` solo alterna los extremos en `PREVIEW`. Durante `PLANNING`, `Esc` cancela el cálculo
+  en ambos clientes. La terminal también acepta `Shift+C`.
 
 `h`/`l` **no** cambian política: son movimiento de cursor, igual que las flechas. Esto revierte la
 decisión anterior de la preview síncrona, incompatible con la navegación libre.
 
-### Consola en `CHOOSING`
+### Consola de terminal en `CHOOSING`
 
 Mientras hay plan, `:` abre la consola. El plan y la sesión se conservan; al salir se vuelve a
 `CHOOSING`. Solo se permiten comandos de **navegación/consulta** que no editan el mundo:
@@ -126,7 +125,8 @@ alcance de esta fase.
 ## Consecuencias
 
 - La UI sigue repintando durante el cálculo; el progreso es visible y cancelable.
-- El estado de planificación vive en core y puede reutilizarse en 3D y en el comando `connect`.
+- Los clientes 2D y 3D comparten el estado de planificación de core. El futuro comando `connect`
+  podrá reutilizarlo.
 - La navegación libre en `CHOOSING` hace la inspección de rutas largas usable.
 - Las teclas de ruta son estables e independientes de la navegación.
 - El coste de implementación está en separar el estado de preview del planner y en el key routing;

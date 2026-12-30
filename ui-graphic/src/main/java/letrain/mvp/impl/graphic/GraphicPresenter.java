@@ -21,11 +21,14 @@ import letrain.construction.ConstructionCompanyCatalog;
 import letrain.construction.ConstructionProgress;
 import letrain.construction.ConstructionService;
 import letrain.construction.PlannedWork;
+import letrain.construction.PlannedWorkDrafts;
+import letrain.construction.RailBuildability;
 import letrain.construction.RailTrackMaterializer;
 import letrain.construction.RouteConstructionJob;
 import letrain.construction.RouteConstructionQueue;
 import letrain.construction.WorkQuote;
 import letrain.mvp.input.InputEvent;
+import letrain.mvp.input.KeyType;
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
@@ -33,6 +36,9 @@ import java.util.Map;
 import java.util.Optional;
 import letrain.map.Point;
 import letrain.planner.RoutePlan;
+import letrain.planner.RoutePlanner;
+import letrain.planner.RoutePreviewSession;
+import letrain.mvp.Model.GameMode;
 import letrain.mvp.Model.GameModeMenuOption;
 import letrain.mvp.StarterScenario;
 import letrain.palette.VisualPalette;
@@ -160,6 +166,11 @@ public class GraphicPresenter extends ApplicationAdapter
      * the model's planned works and economy.
      */
     private ConstructionService constructionService;
+    private RoutePreviewSession routePreview;
+    private int editingWorkId;
+    private GameMode previewReturnMode;
+    private CameraController.CameraMode previewReturnCamera;
+    private boolean focusEnd;
 
     // Persistence
     private final GameSaveService gameSaveService;
@@ -426,6 +437,7 @@ public class GraphicPresenter extends ApplicationAdapter
             }
             return;
         }
+        updateRoutePreview();
         // Bucle de lógica del juego (aprox 20 tps como en el Presenter original)
         stateTime += frameDelta;
         if (stateTime > 0.05f) {
@@ -746,6 +758,7 @@ public class GraphicPresenter extends ApplicationAdapter
      * identical).
      */
     void applyModel(letrain.mvp.Model newModel) {
+        clearRoutePreview();
         if (newModel == null) {
             return;
         }
@@ -855,8 +868,142 @@ public class GraphicPresenter extends ApplicationAdapter
 
     /** Opens the 3D Planning window (menu {@code B:Planning} or the {@code b} key). */
     public void showPlanningWindow() {
+        if (inputHandler != null) {
+            inputHandler.stopMapInput();
+        }
         if (hud != null) {
             hud.showPlanningWindow();
+        }
+    }
+
+    /** The planning window has restored the map mode before handing us the cursor. */
+    void beginRoutePreview(int workId) {
+        if (isRoutePreviewActive() || isConstructionActive()
+                || PlanningTableModel.hasBlockingWork(model.getPlannedWorks().works())) {
+            return;
+        }
+        PlannedWork work = model.getPlannedWorks().find(workId).orElse(null);
+        if (workId != -1 && !PlanningTableModel.canEdit(work)) {
+            return;
+        }
+        editingWorkId = workId;
+        previewReturnMode = model.getMode();
+        previewReturnCamera = cameraController.getMode();
+        if (previewReturnCamera == CameraController.CameraMode.CAB) {
+            cameraController.setMode(CameraController.CameraMode.MAP);
+        }
+        routePreview = new RoutePreviewSession(model.getGroundMap(), model.getEconomyManager());
+        model.setMode(GameMode.CONNECT);
+        focusEnd = work != null;
+        if (work == null) {
+            routePreview.begin(model.getCursor().getPosition());
+        } else {
+            routePreview.beginEdit(work.start(), work.end(), work.policy(), work.plan());
+            model.getCursor().setPosition(new Point(work.start()));
+        }
+        refreshRoutePreview();
+    }
+
+    boolean isRoutePreviewActive() {
+        return routePreview != null;
+    }
+
+    RoutePreviewSession routePreviewSession() {
+        return routePreview;
+    }
+
+    /** Only poll the background planner. Rebuild markers and check occupancy on changes. */
+    void updateRoutePreview() {
+        if (routePreview == null || routePreview.state() != RoutePreviewSession.State.PLANNING) {
+            return;
+        }
+        switch (routePreview.poll()) {
+            case PREVIEW -> refreshRoutePreview();
+            case CANCELLED -> finishRoutePreview(editingWorkId);
+            default -> {
+            }
+        }
+    }
+
+    void handleRoutePreviewKey(InputEvent stroke) {
+        if (routePreview == null) {
+            return;
+        }
+        KeyType key = stroke.getKeyType();
+        if (key == KeyType.Escape) {
+            finishRoutePreview(editingWorkId);
+            return;
+        }
+        if (routePreview.state() == RoutePreviewSession.State.PLANNING) {
+            return;
+        }
+        char c = stroke.getCharacter() == null ? 0 : stroke.getCharacter();
+        if (key == KeyType.Enter) {
+            Point cursor = model.getCursor().getPosition();
+            if (routePreview.state() == RoutePreviewSession.State.PICK_START
+                    || routePreview.state() == RoutePreviewSession.State.PICK_END) {
+                Optional<String> problem = routePreview.start().filter(cursor::equals).isPresent()
+                        ? Optional.of("Choose a destination different from A")
+                        : RoutePlanner.endpointProblem(model.getGroundMap(), cursor);
+                if (problem.isPresent()) {
+                    hud.showRoutePreview(routePreview, editingWorkId, problem.get());
+                    return;
+                }
+            }
+            if (routePreview.enter(cursor) == RoutePreviewSession.State.SELECTED) {
+                Optional<PlannedWork> saved =
+                        PlannedWorkDrafts.save(model, routePreview, editingWorkId);
+                finishRoutePreview(saved.map(PlannedWork::id).orElse(editingWorkId));
+                if (saved.isEmpty()) {
+                    showMessage("Planning", "Could not save this draft");
+                }
+                return;
+            }
+        } else if (key == KeyType.PageUp || c == '[') {
+            routePreview.previousPolicy();
+        } else if (key == KeyType.PageDown || c == ']') {
+            routePreview.nextPolicy();
+        } else if (c == ' ' && routePreview.state() == RoutePreviewSession.State.PREVIEW) {
+            (focusEnd ? routePreview.end() : routePreview.start())
+                    .ifPresent(model.getCursor()::setPosition);
+            focusEnd = !focusEnd;
+            cameraController.forceSnap();
+            return;
+        } else {
+            return;
+        }
+        refreshRoutePreview();
+    }
+
+    private void refreshRoutePreview() {
+        RoutePlan plan = routePreview.lastPlan().orElse(null);
+        String warning = RailBuildability.check(model, plan)
+                .map(RailBuildability.Issue::description).orElse("");
+        if (renderer != null) {
+            renderer.setRoutePreview(editingWorkId, plan, routePreview.start().orElse(null),
+                    routePreview.end().orElse(null));
+        }
+        hud.showRoutePreview(routePreview, editingWorkId, warning);
+    }
+
+    private void finishRoutePreview(int selectedId) {
+        if (inputHandler != null) {
+            inputHandler.stopMapInput();
+        }
+        clearRoutePreview();
+        model.setMode(previewReturnMode);
+        hud.hideRoutePreview();
+        hud.showPlanningWindow(selectedId);
+    }
+
+    private void clearRoutePreview() {
+        if (routePreview != null) {
+            routePreview.escape();
+            routePreview = null;
+            cameraController.setMode(previewReturnCamera);
+            if (renderer != null) {
+                renderer.setRoutePreview(-1, null, null, null);
+            }
         }
     }
 
@@ -1402,6 +1549,7 @@ public class GraphicPresenter extends ApplicationAdapter
     }
 
     void applyLoadedModel(letrain.mvp.impl.Model loadedModel, File file) {
+        clearRoutePreview();
         int helpLevel = this.model != null ? this.model.getHelpLevel() : HudHelp.FULL;
         this.model = ValidationUtils.requireNonNull(loadedModel, "loadedModel");
         // The message sink is wired only after the new HUD exists: setUserMessageSink flushes the
@@ -1739,6 +1887,7 @@ public class GraphicPresenter extends ApplicationAdapter
 
     @Override
     public void dispose() {
+        clearRoutePreview();
         if (audioController != null) {
             audioController.stop();
         }

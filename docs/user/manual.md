@@ -77,18 +77,27 @@ LeTrain is deeply modal. Pressing the following keys will switch your current in
 - **`a`**: Enter **Add Mode** to place infrastructure: `n` **Station**, `e` **Sensor**, `s` **Semaphore**, `g` **Speed Signal**.
 - **Numbers (0-9)**: Set a step multiplier for cursor movement; press **Spacebar** to reset it to 1.
 
-### Planning (2D)
-- **`b`**: Open the **Planning** list from the map, or select **B:Planning** in the mode menu. It stores draft routes and their estimated cost/time; it does not build them.
-- Use the arrow keys or **`j`/`k`** to move through the planning and company tables.
-- **`A`**: Add a route from the list. The map enters route planning with A/B; **Enter** saves the route as a draft, **Esc** cancels. The normal mode menu is hidden while planning and the Add status is a single bottom line; **Tab** hides or shows that line.
-- **`E`**: Edit the selected route. It opens with the saved A/B and plan already visible; only the policy can be changed with `[`/`]`. While editing, the old route is hidden so only the candidate plan is painted. If you want a different origin or destination, add another route.
+### Planning (2D and 3D)
+
+Open **B:Planning** in the mode menu or press **`b`** on the map (in 3D, from **Rails** or **Menu**).
+Use **↑/↓** or **`j`/`k`** to select a row in the works list or the company table.
+
+1. Choose **Add** (`A`). Move the cursor with the arrow keys or `h/j/k/l` and press **Enter** at the start (A), then again at the destination (B). In 3D you can also click the map. Pick two different cells on flat ground or industry. If an endpoint is invalid, you can retry it without leaving the 3D preview.
+2. Once the route appears, use `[` and `]` to compare routing policies. In 3D you can also use **PgUp/PgDn**. **Space** switches the view between A and B. The 3D preview shows an orange route with amber endpoints.
+3. Press **Enter** to save the draft or **Esc** to discard changes. In 3D both actions return you to the list. In 2D you return to the map and can reopen the list with `b`. While planning in 2D, **Tab** toggles the status line.
+4. Choose **Quotes** (`Q`) to select a company, then **Run** (`R`) to start construction. You can save a draft with an occupied-track warning, but you must clear the obstruction or change the route before starting.
+
+**Edit** (`E`) opens the selected draft with A and B fixed. Saving a new policy clears the previous quote. Choose another quote before running the work. To change either endpoint, add a new route. **Add** and **Edit** are unavailable while any work is **Working** or **Paused**.
+
+#### Managing planned works
+
 - **`Q`**: Compare construction companies for the selected route and choose one. Companies that cannot build the route's bridges or tunnels are unavailable. Before choosing a company the row shows no cost or construction time; after choosing one it shows the company, quality, quoted cost and quoted time.
 - **`D`**: Delete the selected draft.
 - **`Run` / `R`**: Start the selected work with its chosen company. It checks cash, prepays the quote, and builds with the company time factor. Without a quote or enough cash it does not start.
 - **`Pause` / `P`**: Stop the active work without cancelling it. Progress and prepaid cash are kept, the row becomes **Paused**, and the game can be saved.
 - **`Resume` / `S`**: Continue a **Paused** work from the exact cell and tick where it stopped, without charging the quote again.
 - **`Cancel work` / `X` / `Alt+X`**: While a work is **Working** or **Paused**, select its row and use this action. It asks for confirmation before cancelling; built track remains and the unused budget is refunded minus the penalty.
-- **`Esc`**: Close the Works list. On the map, `Esc` opens the File menu; it does not cancel an automatic work.
+- **`Esc`**: Close the Planning list. Outside route preview, `Esc` on the map opens the File menu without cancelling an automatic work.
 - The total line only sums works that already have a company quote; unquoted works stay blank.
 - The same list actions are available as **Alt+A**, **Alt+E**, **Alt+Q**, **Alt+R**, **Alt+X**, **Alt+D** and **Alt+C**.
 - The catalogue is provisional: `CHAPUCERT` and `RAPIDEX` are low quality and cannot build bridges/tunnels; `ARTESANA` and `IMPERIAL` are high quality and can. Quality is only a commercial promise until maintenance exists.

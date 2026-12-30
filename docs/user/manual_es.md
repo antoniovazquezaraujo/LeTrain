@@ -79,6 +79,26 @@ LeTrain está fuertemente basado en modos. Al pulsar las siguientes teclas cambi
 - **`a`**: Entrar en el **Modo Add** para colocar infraestructura: `n` **Estación**, `e` **Sensor**, `s` **Semáforo**, `g` **Señal de Velocidad**.
 - **Números (0-9)**: Fijar un multiplicador de pasos para mover el cursor; pulsa **Espacio** para volver a 1.
 
+### Planificación de obras (2D y 3D)
+
+Elige **B:Planning** en el menú de modos o pulsa **`b`** en el mapa (en 3D, desde **Rails** o **Menu**).
+Usa **↑/↓** o **`j`/`k`** para seleccionar una fila en la lista de obras o en la tabla de constructoras.
+
+1. Elige **Add** (`A`). Mueve el cursor con las flechas o `h/j/k/l` y pulsa **Intro** en el origen (A) y otra vez en el destino (B). En 3D también puedes hacer clic en el mapa. Elige dos celdas distintas de terreno llano o industrial. Si un extremo no es válido, puedes volver a elegirlo sin salir de la vista previa 3D.
+2. Cuando aparezca la ruta, compara los criterios de trazado con `[` y `]`. En 3D también puedes usar **Re Pág/Av Pág**. **Espacio** alterna la vista entre A y B. En 3D el trazado provisional se muestra en naranja con los extremos en ámbar.
+3. Pulsa **Intro** para guardar el borrador o **Esc** para descartar los cambios. En 3D vuelves a la lista en ambos casos. En 2D vuelves al mapa y puedes abrir la lista con `b`. Durante la planificación en 2D, **Tab** oculta o muestra la línea de estado.
+4. Elige **Quotes** (`Q`) para comparar las ofertas y seleccionar una constructora. Pulsa **Run** (`R`) para iniciar la obra. Puedes guardar un borrador con un aviso de vía ocupada, pero tendrás que despejar el trazado o cambiar de ruta antes de empezar.
+
+**Edit** (`E`) abre el borrador seleccionado con A y B fijos. Al guardar un cambio de criterio se descarta la oferta anterior. Elige una nueva antes de iniciar la obra. Para cambiar el origen o el destino, añade otra ruta. **Add** y **Edit** quedan deshabilitados mientras haya una obra en marcha (**Working**) o en pausa (**Paused**).
+
+#### Gestión de obras
+
+- **Quotes** (`Q`) muestra qué empresas pueden construir los puentes y túneles de la ruta. Al elegir una, la fila muestra la empresa, la calidad, el importe y el plazo. **Run** comprueba el saldo y cobra por adelantado.
+- **Pause** (`P`) conserva el progreso y el pago. Para guardar la partida con una obra en marcha, páusala primero. **Resume** (`S`) la reanuda sin volver a cobrar, incluso después de cargar la partida.
+- **Cancel** (`X`) pide confirmación para cancelar una obra en marcha o en pausa. Las vías construidas permanecen y se devuelve el importe pendiente menos la penalización.
+- **Delete** (`D`) elimina el borrador. Las marcas de sus extremos, `Way-<id>-start` y `Way-<id>-end`, se conservan.
+- **Esc** cierra la lista. Fuera de la vista previa, **Esc** en el mapa abre el menú **File** sin cancelar la obra.
+
 ### Mover Elementos de Vía
 En los modos **Stations** (`n`), **Sensors** (`e`), **Semaphores** (`s`) y **Speed Signals** (`g`) puedes deslizar el elemento seleccionado a lo largo de la vía, en la dirección hacia la que mira el propio elemento:
 - **Mayús + ↑ / Mayús + k**: mueve el elemento un hueco hacia delante por la vía.

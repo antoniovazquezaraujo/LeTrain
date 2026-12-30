@@ -26,7 +26,8 @@ La construcción diferida, la cancelación y el cursor único de obra se tratar�
 
 ### Modo `CONNECT` en 2D
 
-Se añade un modo modal al cliente de terminal. En 3D se hará más adelante con el mismo estado.
+Se añade un modo modal al cliente de terminal. La vista previa 3D de
+[[ADR-038-Planned-Works-and-Contractors|ADR-038]] reutiliza la misma sesión de planificación.
 
 - Se entra con **`C` mayúscula** (`Shift+C`). La `c` minúscula sigue siendo `LINK`.
 - Solo se permite desde un modo de mapa/edición normal; no desde `COMMAND`, `PROGRAM` ni el editor.

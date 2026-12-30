@@ -275,6 +275,11 @@ public final class PlanningTableModel {
         return Math.floorMod(index + delta, rowCount);
     }
 
+    /** Editing only changes a draft's routing policy. */
+    public static boolean canEdit(PlannedWork work) {
+        return work != null && work.state() == PlannedWork.State.DRAFT;
+    }
+
     /** A draft with a chosen quote can be run. */
     public static boolean canRun(PlannedWork work) {
         return work != null && work.state() == PlannedWork.State.DRAFT;

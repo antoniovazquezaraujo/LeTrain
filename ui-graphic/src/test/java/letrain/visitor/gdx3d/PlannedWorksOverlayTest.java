@@ -29,6 +29,30 @@ class PlannedWorksOverlayTest {
     }
 
     @Test
+    @DisplayName("Editing hides the saved path only until the preview closes")
+    void edit_temporarilyHidesOnePath() {
+        PlannedWork work = draft();
+        var cache = new PlannedWorksOverlay.Cache();
+        var works = List.of(work);
+        var path = cache.projected(works).get(0);
+
+        assertTrue(cache.projected(works, work.id()).isEmpty());
+        assertSame(path, cache.projected(works).get(0));
+    }
+
+    @Test
+    @DisplayName("Endpoints stay projected while the planner runs and when a route fails")
+    void preview_keepsEndpoints() {
+        PlannedWork work = draft();
+        assertEquals(1, PlannedWorksOverlay.preview(null, work.start(), null).size());
+        assertEquals(2, PlannedWorksOverlay
+                .preview(RoutePlan.infeasible("blocked"), work.start(), work.end()).size());
+        assertEquals(PlannedWorksOverlay.cells(work),
+                PlannedWorksOverlay.preview(work.plan(), work.start(), work.end()));
+        assertTrue(PlannedWorksOverlay.preview(null, null, null).isEmpty());
+    }
+
+    @Test
     @DisplayName("a draft paints every route cell and both endpoints")
     void should_PaintDraftRoute() {
         List<PlannedWorksOverlay.Cell> cells = PlannedWorksOverlay.cells(draft());

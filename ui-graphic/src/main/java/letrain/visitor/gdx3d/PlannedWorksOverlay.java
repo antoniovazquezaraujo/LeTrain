@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import letrain.construction.PlannedWork;
+import letrain.map.Point;
 import letrain.planner.RoutePlan;
 import letrain.planner.RouteStep;
 
@@ -27,6 +28,7 @@ public final class PlannedWorksOverlay {
     /** One cache per renderer. Immutable works are replaced on edits and state changes. */
     static final class Cache {
         private List<PlannedWork> snapshot = List.of();
+        private int hiddenId = -1;
         private Map<PlannedWork, List<Cell>> byWork = new IdentityHashMap<>();
         private List<List<Cell>> projections = List.of();
         private RoutePlan activePlan;
@@ -34,7 +36,11 @@ public final class PlannedWorksOverlay {
         private List<Cell> pending = List.of();
 
         List<List<Cell>> projected(List<PlannedWork> works) {
-            if (snapshot.equals(works)) {
+            return projected(works, -1);
+        }
+
+        List<List<Cell>> projected(List<PlannedWork> works, int editingId) {
+            if (hiddenId == editingId && snapshot.equals(works)) {
                 return projections;
             }
             Map<PlannedWork, List<Cell>> next = new IdentityHashMap<>();
@@ -45,11 +51,12 @@ public final class PlannedWorksOverlay {
                     path = cells(work);
                 }
                 next.put(work, path);
-                if (!path.isEmpty()) {
+                if (!path.isEmpty() && work.id() != editingId) {
                     ordered.add(path);
                 }
             }
             snapshot = List.copyOf(works);
+            hiddenId = editingId;
             byWork = next;
             projections = List.copyOf(ordered);
             return projections;
@@ -66,6 +73,19 @@ public final class PlannedWorksOverlay {
     }
 
     private PlannedWorksOverlay() {}
+
+    /** Keep the chosen endpoints visible while searching or when a policy has no route. */
+    static List<Cell> preview(RoutePlan plan, Point start, Point end) {
+        if (plan != null && plan.feasible()) {
+            return cells(plan, 0);
+        }
+        if (start == null) {
+            return List.of();
+        }
+        Cell first = new Cell(start.getX(), start.getY(), true);
+        return end == null || start.equals(end) ? List.of(first)
+                : List.of(first, new Cell(end.getX(), end.getY(), true));
+    }
 
     /** Cells to paint for {@code work}; empty for states that have no projected route. */
     public static List<Cell> cells(PlannedWork work) {
