@@ -12,6 +12,7 @@ import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.InputEvent;
+import letrain.planner.RoutePreviewSession;
 import com.badlogic.gdx.scenes.scene2d.InputListener;
 import com.badlogic.gdx.scenes.scene2d.Stage;
 import com.badlogic.gdx.scenes.scene2d.ui.Cell;
@@ -172,6 +173,7 @@ public class Gdx3DHud {
 
     private Window ideWindow;
     private Gdx3DPlanningWindow planningWindow;
+    private Gdx3DRoutePreviewBar routePreviewBar;
     private boolean fileMenuOpen;
     private boolean confirmDialogOpen;
     private boolean newGameDialogOpen;
@@ -686,7 +688,7 @@ public class Gdx3DHud {
     }
 
     private void applyHelpLevel() {
-        bottomContainer.setVisible(HudHelp.showBottomPanel(helpLevel));
+        bottomContainer.setVisible(routePreviewBar == null && HudHelp.showBottomPanel(helpLevel));
         setRowVisible(keysCell, keysLabel, HudHelp.showKeyHelp(helpLevel));
     }
 
@@ -874,17 +876,34 @@ public class Gdx3DHud {
         return true;
     }
 
-    /**
-     * Opens (or brings to front) the Planning window: the 3D counterpart of the 2D planned-works
-     * list. It manages existing works only; Add/Edit remain a 2D feature because the 3D client has
-     * no route preview yet.
-     */
+    /** Opens the planning list from the map. */
     public void showPlanningWindow() {
+        showPlanningWindow(-1);
+    }
+
+    void showPlanningWindow(int selectedId) {
         if (planningWindow == null || !planningWindow.isOpen()) {
             planningWindow = new Gdx3DPlanningWindow(stage, skin, model, view);
-            planningWindow.open();
+            planningWindow.open(selectedId);
         } else {
             planningWindow.toFront();
+        }
+    }
+
+    void showRoutePreview(RoutePreviewSession session, int workId, String warning) {
+        if (routePreviewBar == null) {
+            routePreviewBar = new Gdx3DRoutePreviewBar(skin, view);
+            stage.addActor(routePreviewBar);
+            bottomContainer.setVisible(false);
+        }
+        routePreviewBar.showSession(session, workId, warning);
+    }
+
+    void hideRoutePreview() {
+        if (routePreviewBar != null) {
+            routePreviewBar.remove();
+            routePreviewBar = null;
+            applyHelpLevel();
         }
     }
 
@@ -4146,6 +4165,9 @@ public class Gdx3DHud {
     }
 
     public void render(float delta) {
+        if (routePreviewBar != null) {
+            routePreviewBar.updateCursor(model.getCursor().getPosition());
+        }
         if (planningWindow != null) {
             planningWindow.update();
         }

@@ -3,6 +3,10 @@ package letrain.mvp.impl.graphic;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.InputProcessor;
+import com.badlogic.gdx.math.Intersector;
+import com.badlogic.gdx.math.Plane;
+import com.badlogic.gdx.math.Vector3;
+import com.badlogic.gdx.math.collision.Ray;
 import com.badlogic.gdx.scenes.scene2d.Stage;
 import letrain.mvp.input.InputEvent;
 import letrain.mvp.input.KeyType;
@@ -11,6 +15,7 @@ import letrain.map.Dir;
 import letrain.map.Point;
 import letrain.mvp.Model;
 import letrain.mvp.impl.RailTrackMaker;
+import letrain.planner.RoutePreviewSession;
 import letrain.track.CargoTypes;
 import letrain.track.RailSemaphore;
 import letrain.track.Sensor;
@@ -31,6 +36,7 @@ import org.slf4j.LoggerFactory;
  */
 public class Gdx3DInputHandler implements InputProcessor {
     private static final Logger log = LoggerFactory.getLogger(Gdx3DInputHandler.class);
+    private static final Plane GROUND = new Plane(Vector3.Y, 0f);
 
     private final Model model;
     private final GraphicPresenter view;
@@ -151,6 +157,14 @@ public class Gdx3DInputHandler implements InputProcessor {
             coverDismissKeycode = keycode;
             return true;
         }
+        if (view.isRoutePreviewActive()) {
+            // Repeat navigation only. Holding Enter must never set both ends or save a draft.
+            if (isArrowOrVim(keycode)) {
+                pressedKeys.put(keycode, System.currentTimeMillis() + INITIAL_REPEAT_DELAY_MS);
+            }
+            triggerKeyDown(keycode);
+            return true;
+        }
         // Esc must never enter the auto-repeat map: it is used to open/close modal UI, its keyUp
         // is consumed by that UI, and repeating it would keep reopening the file menu.
         if (keycode != Input.Keys.ESCAPE) {
@@ -220,6 +234,12 @@ public class Gdx3DInputHandler implements InputProcessor {
             swallowCoverTyped = false;
             return true;
         }
+        if (view.isRoutePreviewActive()) {
+            if (character == '[' || character == ']' || character == ' ') {
+                view.handleRoutePreviewKey(new InputEvent(character, false, false));
+            }
+            return true;
+        }
         // 1. Toggle de cámara (en TRAINS la 'z' es una letra de aspecto, como en 2D)
         if ((character == 'z' || character == 'Z') && model.getMode() != Model.GameMode.TRAINS) {
             cameraController.cycleMode(!model.getLocomotives().isEmpty());
@@ -253,7 +273,21 @@ public class Gdx3DInputHandler implements InputProcessor {
 
     @Override
     public boolean touchDown(int screenX, int screenY, int pointer, int button) {
-        return false;
+        if (!view.isRoutePreviewActive() || button != Input.Buttons.LEFT) {
+            return false;
+        }
+        RoutePreviewSession.State state = view.routePreviewSession().state();
+        if (state == RoutePreviewSession.State.PICK_START
+                || state == RoutePreviewSession.State.PICK_END) {
+            Ray ray = cameraController.getCamera().getPickRay(screenX, screenY);
+            Vector3 hit = new Vector3();
+            if (Intersector.intersectRayPlane(ray, GROUND, hit)) {
+                model.getCursor()
+                        .setPosition(new Point((int) Math.floor(hit.x), (int) Math.floor(hit.z)));
+                view.handleRoutePreviewKey(new InputEvent(KeyType.Enter));
+            }
+        }
+        return true;
     }
 
     @Override
@@ -310,6 +344,7 @@ public class Gdx3DInputHandler implements InputProcessor {
             case Input.Keys.RIGHT:
                 return new InputEvent(KeyType.ArrowRight);
             case Input.Keys.ENTER:
+            case Input.Keys.NUMPAD_ENTER:
                 return new InputEvent(KeyType.Enter);
             case Input.Keys.ESCAPE:
                 return new InputEvent(KeyType.Escape);
@@ -367,7 +402,37 @@ public class Gdx3DInputHandler implements InputProcessor {
         }
     }
 
+    private static boolean isArrowOrVim(int keycode) {
+        return switch (keycode) {
+            case Input.Keys.UP, Input.Keys.DOWN, Input.Keys.LEFT, Input.Keys.RIGHT, Input.Keys.H,
+                    Input.Keys.J, Input.Keys.K, Input.Keys.L ->
+                true;
+            default -> false;
+        };
+    }
+
+    void stopMapInput() {
+        pressedKeys.clear();
+        trackMaker.onKeyUp(new InputEvent(KeyType.Unknown));
+    }
+
     public void onChar(InputEvent stroke) {
+        if (view.isRoutePreviewActive()) {
+            KeyType key = getEffectiveKeyType(stroke);
+            if (key == KeyType.ArrowUp || key == KeyType.ArrowDown || key == KeyType.ArrowLeft
+                    || key == KeyType.ArrowRight) {
+                if (stroke.isAltDown()) {
+                    adjustCamera(key);
+                } else if (view.routePreviewSession()
+                        .state() != RoutePreviewSession.State.PLANNING) {
+                    // Modifiers normally lay or erase track. Preview navigation is read-only.
+                    trackMaker.onChar(new InputEvent(key));
+                }
+            } else {
+                view.handleRoutePreviewKey(stroke);
+            }
+            return;
+        }
         // Global shortcuts run before mode dispatch. Drive only exempts the driving controls.
         boolean constructionLocked = view.isConstructionActive();
         if (model.getMode() == Model.GameMode.COMMAND) {
@@ -434,7 +499,7 @@ public class Gdx3DInputHandler implements InputProcessor {
         }
 
         // 'b' opens the Planning window in the map modes, like the 2D planned-works key and the
-        // B:Planning menu entry. Add/Edit stay 2D-only: the 3D client has no route preview.
+        // B:Planning menu entry.
         if (getEffectiveKeyType(stroke) == KeyType.Character && stroke.getCharacter() != null
                 && (stroke.getCharacter() == 'b' || stroke.getCharacter() == 'B')
                 && !stroke.isCtrlDown() && !stroke.isAltDown()
@@ -495,20 +560,8 @@ public class Gdx3DInputHandler implements InputProcessor {
         }
 
         // Global Camera Zoom/Rotation (Alt + Arrows)
-        if (stroke.isAltDown()) {
-            if (getEffectiveKeyType(stroke) == KeyType.ArrowLeft) {
-                cameraController.rotateOrbit(-15f);
-                return;
-            } else if (getEffectiveKeyType(stroke) == KeyType.ArrowRight) {
-                cameraController.rotateOrbit(15f);
-                return;
-            } else if (getEffectiveKeyType(stroke) == KeyType.ArrowUp) {
-                cameraController.zoomStep(-1f);
-                return;
-            } else if (getEffectiveKeyType(stroke) == KeyType.ArrowDown) {
-                cameraController.zoomStep(1f);
-                return;
-            }
+        if (stroke.isAltDown() && adjustCamera(getEffectiveKeyType(stroke))) {
+            return;
         }
 
         // Global Enter to Menu (matches TerminalPresenter)
@@ -684,6 +737,19 @@ public class Gdx3DInputHandler implements InputProcessor {
             default:
                 break;
         }
+    }
+
+    private boolean adjustCamera(KeyType key) {
+        switch (key) {
+            case ArrowLeft -> cameraController.rotateOrbit(-15f);
+            case ArrowRight -> cameraController.rotateOrbit(15f);
+            case ArrowUp -> cameraController.zoomStep(-1f);
+            case ArrowDown -> cameraController.zoomStep(1f);
+            default -> {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void togglePauseEditing() {

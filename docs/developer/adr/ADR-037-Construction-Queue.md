@@ -6,11 +6,9 @@
 > Depende de [[ADR-034-Route-Planner-Cost-Aware|ADR-034]],
 > [[ADR-035-Route-Preview-2D|ADR-035]] y [[ADR-036-Async-Route-Preview|ADR-036]].
 >
-> Esta ADR describe **lo que existe hoy**: elegir un plan en la preview y construirlo
-> inmediatamente mediante una cola automática. La separación entre presupuestar y ejecutar, las
-> constructoras, las zonas de exclusión, el mantenimiento y la calidad de materiales son ideas
-> posteriores y no forman parte de esta implementación. Están recogidas en
-> [[ADR-038-Planned-Works-and-Contractors|ADR-038]] y
+> Esta ADR describe la cola automática y su uso original para construir directamente desde la
+> vista previa de terminal. [[ADR-038-Planned-Works-and-Contractors|ADR-038]] amplía ese diseño
+> con borradores y presupuestos en 2D y 3D. El mantenimiento y la calidad se tratan en
 > [[ADR-039-Track-Quality-and-Maintenance|ADR-039]].
 
 ## Contexto
@@ -115,13 +113,15 @@ esta implementación.
 
 ### UI 3D
 
-- `B:Planning` en el menú y la tecla `b` abren `Gdx3DPlanningWindow`, la ventana de gestión de
-  obras existentes. Reutiliza el mismo `ConstructionService` para `Run`, `Pause`, `Resume`,
-  `Cancel` y `Delete`, y ofrece `Quotes` y `Close`.
-- La ventana no crea ni edita rutas: `Add`/`Edit` siguen siendo 2D hasta que exista una preview de
-  ruta 3D. El mapa 3D sí pinta las rutas planificadas en estado `DRAFT`/`PAUSED` como una ruta de
-  puntos cyan con los extremos A/B en ámbar; las obras `PAUSED` muestran solo las celdas pendientes.
-  `WORKING`, `DONE` y `CANCELLED` no se pintan.
+- `B:Planning` o la tecla `b` desde `RAILS` o `MENU` abren `Gdx3DPlanningWindow`. `Add` y `Edit`
+  abren la vista previa de un borrador. Una celda ocupada genera un aviso al planificar y bloquea
+  el inicio de la obra si sigue ocupada al ejecutar `Run`.
+- La confirmación del trazado guarda el borrador y vuelve a la lista. Tras elegir una oferta en
+  `Quotes`, `Run` inicia la cola mediante el `ConstructionService` compartido. El mismo servicio
+  gestiona `Pause`, `Resume` y `Cancel`.
+- El mapa muestra el trazado provisional en naranja y los planes `DRAFT` y `PAUSED` en cian, con
+  extremos ámbar. Las obras `WORKING` usan naranja con extremos rojos. En las obras en curso y
+  pausadas se muestran los pasos pendientes. Al terminar o cancelar solo quedan las vías reales.
 - El guardado se bloquea mientras una obra automática está activa, igual que en 2D; una obra
   pausada sí se puede guardar.
 - En 3D, entrar en Drive conserva los mandos de conducción durante la obra. El bloqueo de

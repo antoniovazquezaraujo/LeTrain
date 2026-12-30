@@ -9,6 +9,7 @@ import com.badlogic.gdx.scenes.scene2d.InputListener;
 import com.badlogic.gdx.scenes.scene2d.Stage;
 import com.badlogic.gdx.scenes.scene2d.Touchable;
 import com.badlogic.gdx.scenes.scene2d.ui.Dialog;
+import com.badlogic.gdx.scenes.scene2d.ui.HorizontalGroup;
 import com.badlogic.gdx.scenes.scene2d.ui.Label;
 import com.badlogic.gdx.scenes.scene2d.ui.ScrollPane;
 import com.badlogic.gdx.scenes.scene2d.ui.Skin;
@@ -31,8 +32,7 @@ import letrain.mvp.Model;
  * <p>
  * It is the view counterpart of the 2D {@code ConstructionPlansDialog}: it shows the existing
  * planned works, keeps the selected row across refreshes and translates the action buttons into
- * {@link GraphicPresenter} calls. It deliberately offers <b>no Add/Edit</b>: the 3D route preview
- * is out of scope, so the window only manages works created elsewhere (2D or a loaded game).
+ * {@link GraphicPresenter} calls. Add and Edit return control to the map for route preview.
  *
  * <p>
  * The table formatting lives in {@link PlanningTableModel}; this class only builds actors and wires
@@ -40,7 +40,7 @@ import letrain.mvp.Model;
  */
 final class Gdx3DPlanningWindow {
 
-    private static final float WINDOW_MAX_WIDTH = 1180f;
+    private static final float WINDOW_MAX_WIDTH = 1280f;
     private static final float WINDOW_MAX_HEIGHT = 620f;
     private static final Color ROW_BG = new Color(0.12f, 0.12f, 0.12f, 1f);
 
@@ -56,13 +56,15 @@ final class Gdx3DPlanningWindow {
     private Table rowsTable;
     private ScrollPane rowsScroll;
     private Label totalLabel;
+    private float rowScale;
+    private TextButton addButton;
+    private TextButton editButton;
     private TextButton runButton;
     private TextButton pauseButton;
     private TextButton resumeButton;
     private TextButton cancelButton;
     private TextButton deleteButton;
     private TextButton quotesButton;
-    private TextButton closeButton;
     private final List<TextButton> actionButtons = new ArrayList<>();
     private final Map<TextButton, Runnable> actionRunnables = new LinkedHashMap<>();
     private final Map<Character, TextButton> hotkeyButtons = new LinkedHashMap<>();
@@ -92,11 +94,22 @@ final class Gdx3DPlanningWindow {
 
     /** Creates and centres the window on the first call; brings it back to front afterwards. */
     void open() {
+        open(-1);
+    }
+
+    /** A route just saved or edited should be in view and ready for the Quotes action. */
+    void open(int workId) {
         if (disposed) {
             return;
         }
+        if (workId >= 0) {
+            selectedId = workId;
+        }
         if (window != null) {
             window.toFront();
+            if (workId >= 0) {
+                refresh();
+            }
             return;
         }
         if (openScheduled) {
@@ -119,8 +132,6 @@ final class Gdx3DPlanningWindow {
         }
         returnMode = model.getMode() == Model.GameMode.PLANNED_WORKS ? model.getPreviousMode()
                 : model.getMode();
-        works = List.copyOf(model.getPlannedWorks().works());
-        selectedId = works.isEmpty() ? -1 : works.get(0).id();
 
         window = new Window("Planning", skin.get("dialog", Window.WindowStyle.class));
         window.setModal(true);
@@ -134,11 +145,16 @@ final class Gdx3DPlanningWindow {
 
         Table headerRow = new Table();
         headerRow.setBackground(skin.newDrawable("white", Color.CYAN));
-        Label header = new Label(PlanningTableModel.header(), skin, "monospace");
+        float width = Math.min(WINDOW_MAX_WIDTH, stage.getWidth() * 0.94f);
+        Label header = new Label(PlanningTableModel.HEADER, skin, "monospace");
+        // Fit all columns down to a readable minimum. Narrower screens can pan the rows.
+        rowScale = Math.max(0.8f, Math.min(1f, (width - 56f) / header.getPrefWidth()));
+        header.setFontScale(rowScale);
         header.setColor(Color.BLACK);
+        header.setEllipsis(true);
         // No extra horizontal padding: the header and every data row start at the same x, so the
         // fixed-width columns line up exactly as they do in the 2D terminal.
-        headerRow.add(header).left().expandX().pad(2f, 0f, 2f, 0f);
+        headerRow.add(header).minWidth(0).growX().pad(2f, 0f, 2f, 0f);
         root.add(headerRow).growX().row();
 
         rowsTable = new Table();
@@ -155,35 +171,34 @@ final class Gdx3DPlanningWindow {
         totalLabel.setColor(Color.WHITE);
         root.add(totalLabel).left().row();
 
-        Table actions = new Table();
-        actions.defaults().space(8f);
+        HorizontalGroup actions =
+                new HorizontalGroup().wrap().left().rowLeft().space(8f).wrapSpace(6f);
+        actionButtons.clear();
+        actionRunnables.clear();
+        hotkeyButtons.clear();
+        addButton = actionButton('A', "Add", () -> previewRoute(-1));
+        editButton = actionButton('E', "Edit", () -> previewRoute(selectedId));
+        quotesButton = actionButton('Q', "Quotes", this::chooseQuote);
         runButton = actionButton('R', "Run", this::runSelected);
         pauseButton = actionButton('P', "Pause", this::pauseSelected);
         resumeButton = actionButton('S', "Resume", this::resumeSelected);
         cancelButton = actionButton('X', "Cancel", this::cancelSelected);
         deleteButton = actionButton('D', "Delete", this::deleteSelected);
-        quotesButton = actionButton('Q', "Quotes", this::chooseQuote);
-        closeButton = actionButton('C', "Close", this::close);
-        actions.add(runButton);
-        actions.add(pauseButton);
-        actions.add(resumeButton);
-        actions.add(cancelButton);
-        actions.add(deleteButton);
-        actions.add(quotesButton);
-        actions.add(closeButton);
-        root.add(actions).left().row();
+        actionButton('C', "Close", this::close);
+        actionButtons.forEach(actions::addActor);
+        root.add(actions).growX().row();
 
         Label hint = new Label("[j/k] Select  [Tab] Focus  [Enter] Activate  [Esc] Close", skin,
                 "monospace");
         hint.setColor(Color.LIGHT_GRAY);
-        root.add(hint).left().row();
+        hint.setWrap(true);
+        root.add(hint).growX().row();
 
         window.add(root).grow();
         installKeyboard();
 
         window.pack();
-        float width = Math.min(WINDOW_MAX_WIDTH, Math.max(720f, stage.getWidth() - 80f));
-        float height = Math.min(WINDOW_MAX_HEIGHT, Math.max(360f, stage.getHeight() - 100f));
+        float height = Math.min(WINDOW_MAX_HEIGHT, stage.getHeight() * 0.9f);
         window.setSize(width, height);
         window.setPosition((stage.getWidth() - width) / 2f, (stage.getHeight() - height) / 2f);
         blocker = new Actor();
@@ -201,9 +216,15 @@ final class Gdx3DPlanningWindow {
         refresh();
     }
 
+    private void previewRoute(int workId) {
+        close();
+        view.beginRoutePreview(workId);
+    }
+
     private TextButton actionButton(char hotkey, String label, Runnable action) {
         TextButton button =
                 new TextButton("[" + Character.toUpperCase(hotkey) + "] " + label, skin);
+        button.pad(4f, 5f, 4f, 5f);
         actionButtons.add(button);
         actionRunnables.put(button, action);
         hotkeyButtons.put(Character.toLowerCase(hotkey), button);
@@ -395,6 +416,7 @@ final class Gdx3DPlanningWindow {
             PlannedWork work = works.get(index);
             String text = PlanningTableModel.formatRow(PlanningTableModel.row(work));
             Label label = new Label(text, skin, "monospace");
+            label.setFontScale(rowScale);
             label.setAlignment(com.badlogic.gdx.utils.Align.left);
             Table row = new Table();
             row.setTouchable(Touchable.enabled);
@@ -412,16 +434,14 @@ final class Gdx3DPlanningWindow {
             rowButtons.put(work.id(), row);
         }
         if (works.isEmpty()) {
-            rowsTable.add(new Label("No planned works yet. Create routes in the 2D client.", skin,
+            rowsTable.add(new Label("No planned works yet. Press [A] to plan a route.", skin,
                     "monospace")).left().row();
         }
         totalLabel.setText(PlanningTableModel.totalLine(model.getPlannedWorks()));
         updateButtons();
         ensureActionFocusValid();
         lastSignature = signature();
-        if (rowsScroll != null) {
-            rowsScroll.layout();
-        }
+        revealSelectedRow();
         Actor focus = stage.getKeyboardFocus();
         if (!isActionFocused() && (focus == null || isFocusInsideWindow())) {
             if (!works.isEmpty() && selectedId >= 0 && rowButtons.containsKey(selectedId)) {
@@ -450,6 +470,8 @@ final class Gdx3DPlanningWindow {
         // Match the 2D list: while a work is running or paused, the list actions that would
         // change another row stay disabled; Resume/Cancel are the only way forward.
         boolean blockingWork = PlanningTableModel.hasBlockingWork(works);
+        addButton.setDisabled(blockingWork);
+        editButton.setDisabled(blockingWork || !PlanningTableModel.canEdit(selected));
         runButton.setDisabled(blockingWork || !PlanningTableModel.canRun(selected));
         pauseButton.setDisabled(!PlanningTableModel.canPause(selected));
         resumeButton.setDisabled(!PlanningTableModel.canResume(selected));
@@ -487,8 +509,21 @@ final class Gdx3DPlanningWindow {
         Table row = rowButtons.get(selectedId);
         if (row != null) {
             stage.setKeyboardFocus(row);
+            revealSelectedRow();
         }
         paintActionFocus();
+    }
+
+    private void revealSelectedRow() {
+        Table row = rowButtons.get(selectedId);
+        if (row != null) {
+            window.validate();
+            rowsScroll.validate();
+            rowsTable.validate();
+            // Preserve horizontal scrolling when a row is wider than the viewport.
+            rowsScroll.scrollTo(rowsScroll.getScrollX(), row.getY(), 0, row.getHeight());
+            rowsScroll.updateVisualScroll();
+        }
     }
 
     private void moveSelection(int delta) {

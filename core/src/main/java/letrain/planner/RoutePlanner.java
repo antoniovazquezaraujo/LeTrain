@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.PriorityQueue;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
@@ -436,6 +437,11 @@ public final class RoutePlanner {
      * water and rock are not accepted as endpoints in this spike (a later {@code connect} command
      * may relax it), and unknown values are rejected too.
      */
+    /** Let map tools reject an invalid click before committing to an endpoint. */
+    public static Optional<String> endpointProblem(GroundMap terrain, Point point) {
+        return Optional.ofNullable(endpointProblem(terrain, point, "Cell"));
+    }
+
     private static String endpointProblem(GroundMap terrain, Point point, String label) {
         Integer value = terrain.getValueAt(point);
         if (value == null) {

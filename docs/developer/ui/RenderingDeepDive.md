@@ -98,21 +98,29 @@ pintarlos.
   `GameModeMenuOption.shortcut` (`Planning` + `b` → `B:Planning`). Si está vacío, se usa el
   `&` de la etiqueta. El menú 2D reparte las entradas en varias filas cuando no caben en el ancho
   de la terminal.
-- **Planning en 3D**: `Gdx3DHud.menuOptions()` muestra `PLANNED_WORKS` como `B:Planning`. La
-  tecla `b` y el botón abren `Gdx3DPlanningWindow`, una ventana Scene2D modal que lista las obras
-  existentes y ofrece `Run`, `Pause`, `Resume`, `Cancel`, `Delete`, `Quotes` y `Close`. La tabla y
-  sus reglas de selección viven en `PlanningTableModel`; la ejecución la sigue decidiendo el
-  `ConstructionService` compartido. Cada acción muestra su atajo (`[R]`, `[P]`, `[S]`, `[X]`,
-  `[D]`, `[Q]`, `[C]`) y acepta tanto la letra sola como `Alt+letra`. `Tab`/`Shift+Tab` recorren
-  las acciones habilitadas y les aplican el estilo de foco azul del HUD; `Enter`/`Espacio`
-  activan la acción enfocada. El selector de compañías se mueve con flechas o `j`/`k`, marca la
-  fila seleccionada y `Enter` contrata la oferta; la columna `Capabilities` muestra las
-  capacidades de cada constructora (puente/túnel), no los requisitos de la ruta. Las obras
-  `DRAFT`/`PAUSED` se pintan en el mapa 3D mediante `PlannedWorksOverlay` y `Gdx3DRenderer` como
+- **Planning en 3D**. El botón `B:Planning` y la tecla `b` desde `RAILS` o `MENU` abren
+  `Gdx3DPlanningWindow`. La tabla y sus reglas de selección viven en `PlanningTableModel`.
+  Cada acción acepta clic, letra o `Alt+letra`. `Tab` y `Shift+Tab` recorren los botones
+  habilitados y resaltan el foco en azul. `Enter` o `Espacio` activan el botón enfocado.
+  `Add` y `Edit` se bloquean mientras haya una obra `WORKING` o `PAUSED`. Solo se editan borradores.
+- **Vista previa 3D**. La ventana se cierra y `GraphicPresenter` inicia una `RoutePreviewSession`
+  en modo `CONNECT`. `Add` permite fijar A y B con clic en el terreno o con flechas, `hjkl` e
+  `Enter`. `Edit` recupera los extremos fijos y oculta el plan anterior. El presentador consulta
+  el cálculo asíncrono durante `PLANNING`. En `PREVIEW`, `[`/`]` o `PgUp`/`PgDn` cambian de política
+  y `Espacio` alterna entre A y B. El candidato se dibuja en naranja con extremos ámbar.
+  Durante `CONNECT`, el renderer aplica la transparencia de montañas para que se vean los
+  tramos de túnel y el cursor sin cambiar el ajuste de rayos X de la partida.
+  `Gdx3DRoutePreviewBar` muestra el coste y el tiempo estimados, el número de celdas y los avisos
+  de ocupación. Una ruta inviable impide guardar. Una ruta viable con una celda ocupada puede
+  guardarse como borrador. `Enter` guarda mediante `PlannedWorkDrafts.save` y `Esc` descarta los
+  cambios. Ambos vuelven a la lista. Tras guardar queda visible y seleccionada la fila afectada.
+- **Contratación y ejecución**. `Q` abre las ofertas. Las flechas o `j`/`k` desplazan la selección
+  y `Enter` acepta la oferta. La columna `Capabilities` muestra las capacidades de la constructora
+  (puente/túnel). `R` solicita el inicio al `ConstructionService` compartido.
+- **Proyección de obras**. `PlannedWorksOverlay` y `Gdx3DRenderer` pintan las obras `DRAFT`/`PAUSED` como
   puntos cyan con extremos A/B ámbar; una pausada solo enseña las celdas pendientes. Durante una
   obra `WORKING`, el `GraphicPresenter` alimenta el plan y `builtSteps` al renderer, que pinta las
-  celdas pendientes como fantasmas naranjas con extremos rojos. `Add`/`Edit` no están en la ventana
-  3D: dependen de una preview de ruta 3D que todavía no existe.
+  celdas pendientes como fantasmas naranjas con extremos rojos.
   Cada renderer conserva las celdas de cada obra inmutable. Una edición, una pausa o un
   cambio de estado sustituye la obra y descarta su proyección anterior. El avance de la
   obra activa invalida solo sus marcadores pendientes al cambiar el plan o el número de

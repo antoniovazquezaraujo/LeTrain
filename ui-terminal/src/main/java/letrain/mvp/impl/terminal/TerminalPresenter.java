@@ -19,6 +19,7 @@ import letrain.construction.ConstructionPlanList;
 import letrain.construction.ConstructionProgress;
 import letrain.construction.ConstructionService;
 import letrain.construction.PlannedWork;
+import letrain.construction.PlannedWorkDrafts;
 import letrain.construction.RailBuildability;
 import letrain.construction.RailTrackMaterializer;
 import letrain.construction.RouteConstructionQueue;
@@ -1098,11 +1099,7 @@ public class TerminalPresenter implements letrain.mvp.Presenter, CoreTrainEventL
             RoutePreviewSession.State next = session.enter(model.getCursor().getPosition());
             if (next == RoutePreviewSession.State.SELECTED) {
                 if (routePreviewSaveToList) {
-                    if (routePreviewEditingWorkId >= 0) {
-                        updateSelectedPlanInWorks(session);
-                    } else {
-                        addSelectedPlanToWorks(session);
-                    }
+                    saveSelectedPlanToWorks(session);
                     leaveConnectMode();
                     return;
                 }
@@ -1238,40 +1235,21 @@ public class TerminalPresenter implements letrain.mvp.Presenter, CoreTrainEventL
         return model.getPlannedWorks();
     }
 
-    /**
-     * Adds the plan accepted in CONNECT to the list. The caller must only invoke this while
-     * {@link #routePreviewSaveToList} is true; construction is deliberately not started.
-     */
-    private void addSelectedPlanToWorks(RoutePreviewSession session) {
-        RoutePlan plan = session.selectedPlan().orElse(null);
-        Point start = session.start().orElse(null);
-        Point end = session.end().orElse(null);
-        if (plan == null || !plan.feasible() || start == null || end == null) {
-            showPlannedWorksNotice("Route could not be added to planning");
+    private void saveSelectedPlanToWorks(RoutePreviewSession session) {
+        boolean editing = routePreviewEditingWorkId >= 0;
+        PlannedWork work =
+                PlannedWorkDrafts.save(model, session, routePreviewEditingWorkId).orElse(null);
+        if (work == null) {
+            showPlannedWorksNotice(editing ? "Route could not be updated"
+                    : "Route could not be added to planning");
             return;
         }
-        PlannedWork work = plannedWorks().add(start, end, session.policy(), plan,
-                session.effectiveConstructionTicks());
-        model.setMark(wayMarkName(work.id(), "start"), start);
-        model.setMark(wayMarkName(work.id(), "end"), end);
-        plannedWorksSelectedIndex = plannedWorks().size() - 1;
-        showPlannedWorksNotice("Route #" + work.id() + " added to planning · b opens the list");
-    }
-
-    /**
-     * Updates policy/plan/cost/time of the work being edited; endpoints and marks stay unchanged.
-     */
-    private void updateSelectedPlanInWorks(RoutePreviewSession session) {
-        RoutePlan plan = session.selectedPlan().orElse(null);
-        if (plan == null || !plan.feasible()) {
-            showPlannedWorksNotice("Route could not be updated");
-            return;
+        if (editing) {
+            showPlannedWorksNotice("Route #" + work.id() + " updated");
+        } else {
+            plannedWorksSelectedIndex = plannedWorks().size() - 1;
+            showPlannedWorksNotice("Route #" + work.id() + " added to planning · b opens the list");
         }
-        plannedWorks().find(routePreviewEditingWorkId)
-                .flatMap(work -> plannedWorks().replacePlan(work.id(), session.policy(), plan,
-                        session.effectiveConstructionTicks()))
-                .ifPresentOrElse(work -> showPlannedWorksNotice("Route #" + work.id() + " updated"),
-                        () -> showPlannedWorksNotice("Route could not be updated"));
     }
 
     /**
@@ -1593,7 +1571,7 @@ public class TerminalPresenter implements letrain.mvp.Presenter, CoreTrainEventL
 
     /** Stable mark name for one endpoint of a planned work, e.g. {@code Way-24-end}. */
     static String wayMarkName(int workId, String endpoint) {
-        return "Way-" + workId + "-" + endpoint;
+        return PlannedWorkDrafts.wayMarkName(workId, endpoint);
     }
 
     /** Short labels fitted to the phase-1 table; the underlying policy is never lost in the row. */

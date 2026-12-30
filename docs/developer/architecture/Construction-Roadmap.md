@@ -90,7 +90,7 @@ El detalle de una obra y el recálculo suelto quedan fuera de esta primera reban
 necesita una pantalla propia; el recálculo suelto no aportaba nada porque editar la política ya
 recalcula cuando hace falta.
 
-La acción `Add` no devuelve al mapa normal ni crea una obra inmediatamente. Al pulsarla:
+En **2D**, la acción `Add` sigue estos pasos:
 
 1. El diálogo de la lista se cierra.
 2. El mapa entra en el flujo de planificación de ruta, con su propia barra de estado:
@@ -113,7 +113,7 @@ Esto es importante: el `Add` usa el modo de planificación en **modo guardar**, 
 que selecciona y arranca la cola. La ruta queda en la lista como `Borrador`; para construirla hay
 que volver a la lista, elegir compañía y usar `Run`.
 
-El diálogo de la lista no se reabre solo después de añadir, cancelar o terminar una obra. Cuando
+En **2D**, el diálogo de la lista no se reabre solo después de añadir, cancelar o terminar una obra. Cuando
 el usuario acepta o cancela una planificación, se queda en el mapa con su menú normal. Si quiere
 volver a la lista, la abre de nuevo él mismo. El estado de la lista —filas, orden, selección y
 total— se conserva en el presenter, así que al reabrirla aparece actualizada, pero nunca roba el
@@ -137,6 +137,9 @@ Implementación actual de la fase 1:
   totales.
 - `core/.../planner/RoutePreviewSession.beginEdit`: abre un plan guardado en PREVIEW sin volver a
   pedir A/B y permite cambiar la política.
+- `core/.../construction/PlannedWorkDrafts.save`: guarda una sesión confirmada en ambos clientes.
+  Al añadir, crea las marcas de extremos. Al editar, comprueba los extremos y el estado del
+  borrador, reemplaza el plan y descarta la cotización anterior.
 - `ui-terminal/.../ConstructionPlansDialog`: diálogo modal con tabla, total y acciones; `Run`
   habilitado solo cuando hay cotización y el saldo alcanza (comprobación final en el presenter).
 - `core/.../construction/ConstructionService`: estado compartido de ejecución (cola activa, prepago,
@@ -146,10 +149,10 @@ Implementación actual de la fase 1:
   de las marcas de extremos. El diálogo no se reabre solo.
 - `core/.../construction/RailBuildability` y `RailTrackMaterializer`: preflight y materializador
   compartidos por terminal y 3D. El materializador ya no es un adaptador exclusivo de terminal.
-- `ui-graphic/.../Gdx3DPlanningWindow` y `PlanningTableModel`: ventana Scene2D de gestión de obras
-  existentes. Reutiliza el mismo `ConstructionService` para `Run`, `Pause`, `Resume`, `Cancel` y
-  `Delete`, y ofrece `Quotes` y `Close`. `Add`/`Edit` quedan fuera de esta rebanada porque el
-  cliente 3D todavía no tiene preview de ruta.
+- `ui-graphic/.../Gdx3DPlanningWindow` y `PlanningTableModel`: ventana Scene2D de gestión de obras.
+  `Add` y `Edit` abren la vista previa 3D. Aceptar o cancelar devuelve al jugador a la lista.
+  Tras guardar queda seleccionada la fila para comparar ofertas con `Quotes` e iniciar la obra
+  con `Run`.
 - `GraphicPresenter` posee el `ConstructionService` de 3D, lo recrea al cambiar de modelo y lo
   avanza en cada tick de simulación. El menú `B:Planning` y la tecla `b` abren la ventana; cerrarla
   restaura el modo anterior. Mientras una obra está activa, el guardado se bloquea como en 2D.
@@ -162,11 +165,6 @@ La lista vive en el modelo y se guarda en el savegame (`plannedWorks`). El prese
 solo la fila seleccionada y los avisos transitorios. Una obra automática activa todavía no se puede
 guardar: hay que pausarla, terminarla o cancelarla antes. Una obra pausada guarda su progreso, tick
 restante y prepago, y se reanuda desde el mismo punto sin volver a cobrar la cotización.
-
-La ventana 3D no implementa `Add`/`Edit`: esas dos piezas dependen de una preview de ruta 3D que
-todavía no existe. La ventana es, por tanto, una herramienta de gestión de obras creadas en 2D o
-cargadas de un savegame, no un editor de rutas; las rutas guardadas sí se ven en el mapa 3D mientras
-sean `DRAFT`/`PAUSED`.
 
 ### Visión final de la lista
 
@@ -299,7 +297,8 @@ Depende de: Fase 4.
 
 ## Fase 6: automatización por comando y 3D
 
-Objetivo: exponer la misma maquinaria fuera de la UI 2D.
+Objetivo: automatizar por comando la planificación disponible en ambos clientes y representar
+las zonas de exclusión en 3D.
 
 Incluye:
 
